@@ -440,12 +440,12 @@ class BootScene extends Phaser.Scene {
   preload() {
     const t = this.add.text(480, 320, '載入中……', { fontSize: '28px', color: '#ffe9a8' }).setOrigin(0.5);
     this.load.on('progress', v => t.setText('載入中…… ' + Math.round(v * 100) + '%'));
-    this.load.image('town', window.ASSETS['town']);
-    this.load.image('field', window.ASSETS['field']);
-    this.load.image('battle-bg', window.ASSETS['battle-bg']);
-    this.load.image('hero', window.ASSETS['hero']);
-    this.load.image('pet-sprout', window.ASSETS['pet-sprout']);
-    this.load.image('pet-rock', window.ASSETS['pet-rock']);
+    this.load.image('town', 'assets/town.webp');
+    this.load.image('field', 'assets/field.webp');
+    this.load.image('battle-bg', 'assets/battle-bg.webp');
+    this.load.image('hero', 'assets/hero.png');
+    this.load.image('pet-sprout', 'assets/pet-sprout.png');
+    this.load.image('pet-rock', 'assets/pet-rock.png');
   }
   create() {
     makeOrbTextures(this);
