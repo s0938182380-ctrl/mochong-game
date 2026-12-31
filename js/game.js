@@ -775,7 +775,7 @@ function openWorldMap() {
     b.addEventListener('click', () => travelTo(b.dataset.go)));
 }
 function travelTo(key) {
-  const spawns = { Town: { x: 1232, y: 852 }, Field: { x: 896, y: 330 }, Forest: { x: 896, y: 720 } };
+  const spawns = { Town: { x: 1232 + PANEL_OX, y: 852 + PANEL_OY }, Field: { x: 896 + PANEL_OX, y: 330 + PANEL_OY }, Forest: { x: 896 + PANEL_OX, y: 720 + PANEL_OY } };
   const sc = window.__worldScene;
   if (!sc || !spawns[key]) return;
   closePanel();
@@ -930,6 +930,9 @@ class BootScene extends Phaser.Scene {
     this.load.image('town', 'assets/town.webp');
     this.load.image('field', 'assets/field.webp');
     this.load.image('forest', 'assets/forest.webp');
+    this.load.image('ground-grass', 'assets/ground-grass.webp');
+    this.load.image('ground-forest', 'assets/ground-forest.webp');
+    this.load.image('ground-stone', 'assets/ground-stone.webp');
     this.load.image('battle-bg', 'assets/battle-bg.webp');
     // 6 名角色的角色表（4×4、每幀 400×400）
     for (const k of Object.keys(CHARACTERS))
@@ -1023,25 +1026,68 @@ const PROP_DEFS = {
 
 // ---------------- 世界場景（主城 / 草原共用） ----------------
 const WORLD_W = 1792, WORLD_H = 1344;
+// v5 大地圖：每張圖 3584×2688（原精緻區 1792×1344 置於中央，四周以地面材質＋延伸內容鋪滿）；
+// 地圖之間只用傳送陣連通（步行出口移除）。座標統一位移 PANEL_OX/PANEL_OY。
+const PANEL_OX = 896, PANEL_OY = 672, BIG_W = 3584, BIG_H = 2688;
+const BIG_EXT = {
+  Field: {
+    grass: [[450, 620, 680, 480], [3150, 620, 640, 480], [480, 2050, 680, 520], [3120, 2080, 660, 500], [1792, 320, 1500, 340], [1792, 2400, 1500, 360]],
+    props: [['tree', 420, 420], ['pine', 3160, 400], ['tree', 400, 1150], ['pine', 3180, 1180], ['flowers', 900, 380], ['flowers', 2700, 2380], ['tree', 700, 2300], ['pine', 2900, 2350], ['lamp', 1050, 2450], ['lamp', 2550, 300], ['sign', 3200, 1450], ['flowers', 3300, 900], ['tree', 250, 1750], ['pine', 3350, 1800]],
+    signs: [{ x: 3200, y: 1450, lines: ['草原東境 — 再往外是王國邊界', '想去螢光森林，請回草原中央用傳送陣。'] }]
+  },
+  Forest: {
+    grass: [[450, 620, 680, 480], [3150, 620, 640, 480], [480, 2050, 680, 520], [3120, 2080, 660, 500], [1792, 330, 1400, 330]],
+    props: [['pine', 420, 420], ['tree', 3160, 420], ['pine', 400, 1200], ['tree', 3200, 1150], ['lamp', 900, 420], ['lamp', 2700, 2300], ['flowers', 700, 2350], ['flowers', 2900, 380], ['pine', 250, 1800], ['tree', 3350, 1850], ['sign', 450, 1450], ['pine', 1500, 2450], ['tree', 2100, 250]],
+    signs: [{ x: 450, y: 1450, lines: ['螢光森林・西境', '林子越深，螢光越亮 — 月羽鴞在深處守夜。'] }]
+  },
+  Town: {
+    props: [['stall', 700, 900], ['stall', 2900, 900], ['fence', 500, 1500], ['fence', 3100, 1500], ['well', 1792, 2350], ['lamp', 600, 600], ['lamp', 3000, 600], ['lamp', 600, 2100], ['lamp', 3000, 2100], ['tree', 420, 1050], ['tree', 3160, 1050], ['barrel', 760, 980], ['crate', 2840, 980], ['flowers', 1200, 2400], ['flowers', 2400, 2400], ['sign', 1650, 2280]],
+    signs: [{ x: 1650, y: 2280, lines: ['晨光城・南郊', '城牆之外就是微風草原 — 出城請走廣場旁的傳送陣。'] }]
+  }
+};
+function bigVersion(cfg, key) {
+  if (cfg._big) return cfg;
+  const OX = PANEL_OX, OY = PANEL_OY;
+  const shR = arr => (arr || []).map(r => [r[0] + OX, r[1] + OY, r[2], r[3]]);
+  cfg.blockers = shR(cfg.blockers);
+  cfg.grass = shR(cfg.grass);
+  cfg.props = (cfg.props || []).map(p => [p[0], p[1] + OX, p[2] + OY]);
+  cfg.npcs = (cfg.npcs || []).map(n => ({ ...n, x: n.x + OX, y: n.y + OY }));
+  cfg.signs = (cfg.signs || []).map(sg => ({ ...sg, x: sg.x + OX, y: sg.y + OY }));
+  cfg.portals = (cfg.portals || []).map(p => ({ ...p, x: p.x + OX, y: p.y + OY,
+    dests: p.dests.map(d => ({ ...d, spawn: { x: d.spawn.x + OX, y: d.spawn.y + OY } })) }));
+  cfg.defaultSpawn = { x: cfg.defaultSpawn.x + OX, y: cfg.defaultSpawn.y + OY };
+  cfg.exits = []; // 地圖之間只用傳送陣
+  cfg.blockers.push([BIG_W / 2, 36, BIG_W, 72], [BIG_W / 2, BIG_H - 36, BIG_W, 72], [36, BIG_H / 2, 72, BIG_H], [BIG_W - 36, BIG_H / 2, 72, BIG_H]);
+  const EXT = BIG_EXT[key] || {};
+  cfg.grass = cfg.grass.concat(EXT.grass || []);
+  cfg.props = cfg.props.concat(EXT.props || []);
+  cfg.signs = cfg.signs.concat(EXT.signs || []);
+  cfg.w = BIG_W; cfg.h = BIG_H;
+  cfg.ground = ({ Town: 'ground-stone', Field: 'ground-grass', Forest: 'ground-forest' })[key];
+  cfg._big = true;
+  return cfg;
+}
 class WorldScene extends Phaser.Scene {
   constructor(key) { super(key); }
   create() {
-    const cfg = this.cfg;
+    const cfg = bigVersion(this.cfg, this.scene.key); this.cfg = cfg;
     this.transitioning = false;
     this.encAcc = 0; this.encNext = rand(150, 280); this.lastPX = null; this.lastPY = null;
     this.facing = 'down';
     window.__inWorld = true;
     window.__worldScene = this;
-    window.__minimap = { name: ({ Town: '晨光城', Field: '微風草原', Forest: '螢光森林' })[this.scene.key] || '', w: WORLD_W, h: WORLD_H, x: 0, y: 0,
+    window.__minimap = { name: ({ Town: '晨光城', Field: '微風草原', Forest: '螢光森林' })[this.scene.key] || '', w: cfg.w || WORLD_W, h: cfg.h || WORLD_H, x: 0, y: 0,
       markers: [
         ...(cfg.npcs || []).map(n => ({ x: n.x, y: n.y, c: '#f0b429' })),
         ...(cfg.portals || []).map(p => ({ x: p.x, y: p.y, c: '#4fc3f7' })),
         ...(cfg.exits || []).map(e => ({ x: e.x, y: e.y, c: '#81c784' }))
       ] };
     AU.startBgm();
-    this.add.image(0, 0, cfg.tex).setOrigin(0, 0).setDepth(0);
-    this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
-    this.cameras.main.setBounds(0, 0, WORLD_W, WORLD_H);
+    if (cfg.ground) this.add.tileSprite(0, 0, cfg.w, cfg.h, cfg.ground).setOrigin(0, 0).setDepth(-1);
+    this.add.image(PANEL_OX, PANEL_OY, cfg.tex).setOrigin(0, 0).setDepth(0);
+    this.physics.world.setBounds(0, 0, cfg.w || WORLD_W, cfg.h || WORLD_H);
+    this.cameras.main.setBounds(0, 0, cfg.w || WORLD_W, cfg.h || WORLD_H);
 
     // 草叢區標示
     this.grassZones = [];
@@ -1094,7 +1140,7 @@ class WorldScene extends Phaser.Scene {
 
     // 主城廣場：契約紋陣（巨型法陣地磚，緩慢旋轉）
     if (this.scene.key === 'Town') {
-      const pr = this.add.image(896, 735, 'tex-plaza-ring').setDepth(1).setAlpha(0.68);
+      const pr = this.add.image(896 + PANEL_OX, 735 + PANEL_OY, 'tex-plaza-ring').setDepth(1).setAlpha(0.68);
       pr.setDisplaySize(660, 660);
       this.tweens.add({ targets: pr, rotation: Math.PI * 2, duration: 120000, repeat: -1 });
     }
@@ -1326,7 +1372,7 @@ const FIELD_PROPS = [
   ['sign', 1010, 330],
   ['tree', 205, 320], ['tree', 1620, 330], ['tree', 180, 1230],
   ['pine', 110, 720], ['pine', 1700, 760],
-  ['fence', 752, 175], ['fence', 1042, 175], ['fence', 520, 640], ['fence', 1290, 980],
+  ['fence', 752, 175], ['fence', 1042, 175], ['fence', 520, 640], ['fence', 1150, 980],
   ['flowers', 470, 855], ['flowers', 1120, 520], ['flowers', 700, 1125],
   ['crate', 860, 1265], ['barrel', 918, 1280]
 ];
@@ -2057,7 +2103,7 @@ class BattleScene extends Phaser.Scene {
     if (this.aliveEnemies().length === 0) {
       this.over = true;
       this.time.delayedCall(this.bd(1200), () => {
-        this.setCmds([{ label: '🌿 返回草原', fn: () => this.finishTo('Field') }]);
+        this.setCmds([{ label: '🌿 回到' + (this.returnScene === 'Forest' ? '螢光森林' : '微風草原'), fn: () => this.finishTo(this.returnScene) }]);
         $('battle-info').textContent = '捕捉成功！回城找鑑定師揭曉牠的成長值吧。';
       });
     } else {
@@ -2097,7 +2143,7 @@ class BattleScene extends Phaser.Scene {
       checkQuest();
       this.log(`🏆 戰鬥勝利！獲得 ${this.loot.gold} 金幣、經驗 ${this.loot.exp}。${lvMsgs.join(' ')}`);
       $('battle-info').textContent = '';
-      this.setCmds([{ label: '🌿 返回草原', fn: () => this.finishTo('Field') }]);
+      this.setCmds([{ label: '🌿 回到' + (this.returnScene === 'Forest' ? '螢光森林' : '微風草原'), fn: () => this.finishTo(this.returnScene) }]);
       return;
     }
     if (this.petU && this.petU.hp <= 0 && this.petSpr) {
@@ -2113,7 +2159,7 @@ class BattleScene extends Phaser.Scene {
       this.setCmds([{ label: '🏠 回晨光城', fn: () => {
         const ps = playerStats(); S.hp = ps.maxHp; S.mp = ps.maxMp;
         S.pets.forEach(p => { p.currentHp = petStats(p).maxHp; });
-        S.scene = 'Town'; window.__spawn = { x: 900, y: 1000 }; saveGame();
+        S.scene = 'Town'; window.__spawn = { x: 900 + PANEL_OX, y: 1000 + PANEL_OY }; saveGame();
         this.finishTo('Town');
       } }]);
       return;
@@ -2122,6 +2168,7 @@ class BattleScene extends Phaser.Scene {
     this.playerCmdPhase();
   }
   finishTo(sceneKey) {
+    S.scene = sceneKey; saveGame();
     this.cameras.main.fadeOut(220);
     this.time.delayedCall(240, () => this.scene.start(sceneKey));
   }
