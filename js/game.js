@@ -1132,6 +1132,9 @@ class BattleScene extends Phaser.Scene {
     this.enemyLabel = this.add.text(600, 118, '', { fontSize: '17px', color: '#fff', stroke: '#000', strokeThickness: 3 }).setDepth(21);
     if (!this.petU) this.petLabel.setVisible(false);
     this.drawBars();
+    // [FX-TEST] 常駐金色標記（敵人頭頂，整場不消失）：區分「沒渲染」與「時機錯過」
+    const fxm = this.add.image(715, 168, 'fx-dot').setDepth(45).setTint(0xffd54f).setScale(2.4);
+    this.tweens.add({ targets: fxm, alpha: 0.45, duration: 520, yoyo: true, repeat: -1 });
 
     // DOM 戰鬥 UI
     $('battle-ui').style.display = 'block';
@@ -1299,6 +1302,10 @@ class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: s, scaleX: base, scaleY: base, alpha: 0,
       rotation: s.rotation + (flip ? -0.9 : 0.9), duration: this.bd(big ? 1100 : 800),
       ease: 'Cubic.easeOut', onComplete: () => s.destroy() });
+    // [FX-TEST] 常駐斬弧副本（整場不消失）
+    const pc = this.add.image(x, y, 'fx-slash').setDepth(35).setTint(tint).setAlpha(0.9)
+      .setScale(base).setRotation(flip ? 0.4 : -0.4);
+    if (flip) pc.setFlipX(true);
   }
   fxShockwave(x, y, tint) { // 地面衝擊波環
     const c = this.add.image(x, y, 'fx-ring').setDepth(34).setTint(tint).setAlpha(0.95)
@@ -1332,6 +1339,8 @@ class BattleScene extends Phaser.Scene {
       onComplete: () => { if (trail) trail.remove(false); if (glow) glow.destroy(); p.destroy(); if (onHit) onHit(); } });
   }
   fxShield(spr) { // 防禦光罩：光暈＋雙環脈衝
+    // [FX-TEST] 常駐光環（整場不消失）
+    this.add.image(spr.x, spr.y - 12, 'fx-ring').setDepth(34).setTint(0x7fd4ff).setAlpha(0.85).setScale(1.25);
     this.fxGlow(spr.x, spr.y - 20, 0x7fd4ff, 2.2, 950);
     for (let i = 0; i < 2; i++) {
       const c = this.add.image(spr.x, spr.y - 12, 'fx-ring').setDepth(34).setTint(0x7fd4ff)
