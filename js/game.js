@@ -20,12 +20,12 @@ const JOBS = {
 
 // 職業 × 性別 共 6 名角色；外觀用各自的角色表，數值/技能依職業
 const CHARACTERS = {
-  'm-sword': { file: 'hero-sheet.png',   job: 'sword', gender: '男' },
-  'f-sword': { file: 'hero-f-sword.png', job: 'sword', gender: '女' },
-  'm-bow':   { file: 'hero-m-bow.png',   job: 'bow',   gender: '男' },
-  'f-bow':   { file: 'hero-f-bow.png',   job: 'bow',   gender: '女' },
-  'm-mage':  { file: 'hero-m-mage.png',  job: 'mage',  gender: '男' },
-  'f-mage':  { file: 'hero-f-mage.png',  job: 'mage',  gender: '女' }
+  'm-sword': { file: 'hero-sheet.webp',   job: 'sword', gender: '男' },
+  'f-sword': { file: 'hero-f-sword.webp', job: 'sword', gender: '女' },
+  'm-bow':   { file: 'hero-m-bow.webp',   job: 'bow',   gender: '男' },
+  'f-bow':   { file: 'hero-f-bow.webp',   job: 'bow',   gender: '女' },
+  'm-mage':  { file: 'hero-m-mage.webp',  job: 'mage',  gender: '男' },
+  'f-mage':  { file: 'hero-f-mage.webp',  job: 'mage',  gender: '女' }
 };
 const IDLE_FRAME = { down: 0, left: 4, right: 8, up: 12 };
 
@@ -927,30 +927,27 @@ class BootScene extends Phaser.Scene {
   preload() {
     const t = this.add.text(480, 320, '載入中……', { fontSize: '28px', color: '#ffe9a8' }).setOrigin(0.5);
     this.load.on('progress', v => t.setText('載入中…… ' + Math.round(v * 100) + '%'));
-    this.load.image('town', 'assets/town.webp');
-    this.load.image('field', 'assets/field.webp');
-    this.load.image('forest', 'assets/forest.webp');
     this.load.image('ground-grass', 'assets/ground-grass.webp');
     this.load.image('ground-forest', 'assets/ground-forest.webp');
     this.load.image('ground-stone', 'assets/ground-stone.webp');
     this.load.image('battle-bg', 'assets/battle-bg.webp');
     // 6 名角色的角色表（4×4、每幀 400×400）
     for (const k of Object.keys(CHARACTERS))
-      this.load.spritesheet('char-' + k, 'assets/' + CHARACTERS[k].file, { frameWidth: 400, frameHeight: 400 });
+      this.load.spritesheet('char-' + k, 'assets/' + CHARACTERS[k].file, { frameWidth: 200, frameHeight: 200 });
     // NPC 專屬圖
-    this.load.image('npc-appraiser', 'assets/npc-appraiser.png');
-    this.load.image('npc-shop', 'assets/npc-shop.png');
-    this.load.image('npc-guild', 'assets/npc-guild.png');
-    this.load.image('npc-cook', 'assets/npc-cook.png');
+    this.load.image('npc-appraiser', 'assets/npc-appraiser.webp');
+    this.load.image('npc-shop', 'assets/npc-shop.webp');
+    this.load.image('npc-guild', 'assets/npc-guild.webp');
+    this.load.image('npc-cook', 'assets/npc-cook.webp');
     // 地圖物件
-    for (const k of Object.keys(PROP_DEFS)) this.load.image(PROP_DEFS[k].tex, 'assets/' + PROP_DEFS[k].tex + '.png');
+    for (const k of Object.keys(PROP_DEFS)) this.load.image(PROP_DEFS[k].tex, 'assets/' + PROP_DEFS[k].tex + '.webp');
     // 魔寵
-    this.load.image('pet-sprout', 'assets/pet-sprout.png');
-    this.load.image('pet-rock', 'assets/pet-rock.png');
-    this.load.image('pet-bird', 'assets/pet-bird.png');
-    this.load.image('pet-beetle', 'assets/pet-beetle.png');
-    this.load.image('pet-shroom', 'assets/pet-shroom.png');
-    this.load.image('pet-owl', 'assets/pet-owl.png');
+    this.load.image('pet-sprout', 'assets/pet-sprout.webp');
+    this.load.image('pet-rock', 'assets/pet-rock.webp');
+    this.load.image('pet-bird', 'assets/pet-bird.webp');
+    this.load.image('pet-beetle', 'assets/pet-beetle.webp');
+    this.load.image('pet-shroom', 'assets/pet-shroom.webp');
+    this.load.image('pet-owl', 'assets/pet-owl.webp');
   }
   create() {
     makeOrbTextures(this);
