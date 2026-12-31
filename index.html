@@ -175,6 +175,16 @@
   .dex-card img.silhouette { filter:brightness(0) opacity(.55); }
   .stat-table { border-collapse:collapse; margin:4px 0; }
   .stat-table td { padding:2px 6px 2px 0; font-size:14px; white-space:nowrap; }
+  .silhouette { filter:brightness(0) opacity(.55); }
+  .shop-cols { display:flex; gap:14px; align-items:flex-start; }
+  .shop-col { flex:1; min-width:0; }
+  .shop-col.bag { background:rgba(255,251,240,.65); border:2px solid #c9a86a; border-radius:12px; padding:8px 10px; }
+  .shop-col h3 { margin:6px 0 8px; font-size:15px; color:#6d4c2f; }
+  .shop-item { display:flex; justify-content:space-between; align-items:center; gap:8px;
+    background:rgba(255,251,240,.7); border:2px solid #c9a86a; border-radius:12px; padding:7px 10px; margin-bottom:8px; }
+  .bag-pet { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  .bag-pet img { width:34px; height:34px; object-fit:contain; }
+  @media (max-width: 560px) { .shop-cols { flex-direction:column; } .shop-col.bag { width:100%; box-sizing:border-box; } }
 </style>
 </head>
 <body>
