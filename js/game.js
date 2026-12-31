@@ -1448,6 +1448,7 @@ class BattleScene extends Phaser.Scene {
     this.returnScene = (data && data.returnScene) || 'Field';
     this.pool = (data && data.pool) || ENCOUNTER_POOL;
     this.speedMul = 1; this.over = false; this.busy = false;
+    this.tweens.timeScale = 1; this.time.timeScale = 1; this._hs = false; this._dark = null;
     this.loot = { gold: 0, exp: 0 }; this.pickMarkers = [];
     window.__battle = this;
     window.__inWorld = false;
@@ -1801,6 +1802,9 @@ class BattleScene extends Phaser.Scene {
           this.time.delayedCall(this.bd(120), () => this.fxSlash(tx + 10, ty + 10, 0xffe082, true, dir >= 0));
           this.fxShockwave(tx, tgt.y + 26, 0xffc94d);
           this.fxBurst(tx, ty, 0xffb74d, 20, 360);
+          const pil = this.add.image(tx, tgt.y - 60, 'fx-glow').setDepth(33).setTint(0xffd54f).setAlpha(0.85);
+          pil.setScale(1.15, 4.4);
+          this.tweens.add({ targets: pil, alpha: 0, delay: this.bd(300), duration: this.bd(260), onComplete: () => pil.destroy() });
           this.cameras.main.shake(this.bd(150), 0.005);
           impact();
         });
@@ -1872,21 +1876,40 @@ class BattleScene extends Phaser.Scene {
           this.fxSlash(tx, ty, 0x5f74d6, true, dir < 0);
           this.fxGlow(tx, ty - 26, 0xffd54f, 1.7, 430);
           this.fxBurst(tx, ty, 0x8fa8ff, 14, 300);
+          this.time.delayedCall(this.bd(120), () => { this.fxSlash(tx + 8, ty + 8, 0xffd54f, true, dir >= 0); this.fxBurst(tx, ty, 0xffe082, 9, 240); });
           impact();
         });
         break; }
-      case 'slash': // 普攻：白金斬弧
-        this.lunge(atk, dir, () => { this.fxSlash(tx, ty, 0xfff3c4, false, dir < 0); impact(); });
+      case 'slash': // 普攻：白金斬弧＋爆點
+        this.lunge(atk, dir, () => { this.fxSlash(tx, ty, 0xfff3c4, false, dir < 0); this.fxBurst(tx, ty, 0xffe9a8, 8, 190); impact(); });
         break;
-      default: // 咬/撞：撲擊＋赤紅斬弧
-        this.lunge(atk, dir, () => { this.fxSlash(tx, ty, 0xff8a80, false, dir < 0); impact(); });
+      default: // 咬/撞：撲擊＋赤紅斬弧＋爆點
+        this.lunge(atk, dir, () => { this.fxSlash(tx, ty, 0xff8a80, false, dir < 0); this.fxBurst(tx, ty, 0xff9e80, 8, 190); impact(); });
     }
+  }
+  hitStop(ms) { // v8 命中頓幀：全場凍結一瞬間，打擊感來源
+    if (this._hs || this.over) return; this._hs = true;
+    const tw = this.tweens.timeScale, tm = this.time.timeScale;
+    this.tweens.timeScale = 0.0001; this.time.timeScale = 0.0001;
+    setTimeout(() => { try { this.tweens.timeScale = tw; this.time.timeScale = tm; } catch (e) {} this._hs = false; }, ms);
+  }
+  darkPulse() { // v8 技能暗場：大招命中瞬間壓暗戰場，讓特效跳出來（單位變暗、特效與血條維持亮）
+    if (!this._dark) this._dark = this.add.rectangle(480, 300, 960, 600, 0x060a18).setDepth(9).setAlpha(0);
+    const d = this._dark;
+    this.tweens.killTweensOf(d); d.setAlpha(0);
+    this.tweens.add({ targets: d, alpha: 0.26, duration: this.bd(70), yoyo: true, hold: this.bd(140), onComplete: () => d.setAlpha(0) });
+  }
+  impactFeel(dmg, big) { // v8 打擊回饋：震屏隨傷害縮放＋頓幀分級＋大招暗場
+    this.cameras.main.shake(110, Math.min(0.0022 + dmg * 0.00011, 0.0085));
+    this.hitStop(big ? 80 : (dmg >= 18 ? 55 : 32));
+    if (big) this.darkPulse();
   }
   dealDamage(tgt, rawAtk, mul) {
     let dmg = Math.max(1, Math.round((rawAtk * mul - tgt.def * 0.55) * rand(0.9, 1.1)));
     if (tgt.defending) dmg = Math.max(1, Math.round(dmg * 0.5));
     if (tgt.shellTurns > 0) dmg = Math.max(1, Math.round(dmg * 0.55));
     tgt.hp -= dmg;
+    this.impactFeel(dmg, mul >= 1.3);
     return dmg;
   }
   onEnemyHurt(e) { // 敵人受擊後：若倒下，結算戰利品並淡出
