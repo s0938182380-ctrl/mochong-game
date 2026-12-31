@@ -82,7 +82,9 @@ const WILD_GROWTH = {
   sprout: { vit: 6, pow: 5, mag: 6, agi: 9, def: 4 },
   rock:   { vit: 10, pow: 8, mag: 3, agi: 4, def: 10 },
   bird:   { vit: 5, pow: 6, mag: 7, agi: 11, def: 3 },
-  beetle: { vit: 11, pow: 8, mag: 2, agi: 3, def: 12 }
+  beetle: { vit: 11, pow: 8, mag: 2, agi: 3, def: 12 },
+  shroom: { vit: 7, pow: 4, mag: 10, agi: 6, def: 5 },
+  owl: { vit: 5, pow: 10, mag: 8, agi: 9, def: 4 }
 };
 
 const PRICES = { orb: 30, potion: 25, appraise: 50, jobReset: 200, feedMake: 20 };
@@ -833,7 +835,7 @@ function openDex() {
       <div><b>${sp.name}</b><br>👀 已遭遇・尚未捕捉<br><span style="color:#8a6d3b">把牠打殘一點，再丟契約珠試試！</span></div></div>`;
     return `<div class="dex-card">
       <img src="assets/${sp.tex}.png" class="silhouette" alt="剪影">
-      <div><b>？？？</b><br>尚未遭遇的魔寵<br><span style="color:#8a6d3b">去微風草原多走走吧。</span></div></div>`;
+      <div><b>？？？</b><br>尚未遭遇的魔寵<br><span style="color:#8a6d3b">${(k === 'shroom' || k === 'owl') ? '去螢光森林多走走吧。' : '去微風草原多走走吧。'}</span></div></div>`;
   }).join('');
   openPanel(`📖 魔寵圖鑑（${S.dex.length}/${Object.keys(SPECIES).length}）`, cards);
 }
