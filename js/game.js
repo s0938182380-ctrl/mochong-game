@@ -1450,7 +1450,7 @@ class BattleScene extends Phaser.Scene {
     this.returnScene = (data && data.returnScene) || 'Field';
     this.pool = (data && data.pool) || ENCOUNTER_POOL;
     this.speedMul = 1; this.over = false; this.busy = false;
-    this.tweens.timeScale = 1; this.time.timeScale = 1; this._hs = false; this._dark = null;
+    this.tweens.timeScale = 1; this.time.timeScale = 1; this._hs = false; this._dark = null; this.logLines = [];
     this.loot = { gold: 0, exp: 0 }; this.pickMarkers = [];
     window.__battle = this;
     window.__inWorld = false;
@@ -1539,7 +1539,25 @@ class BattleScene extends Phaser.Scene {
     this.log(`🌿 野生的 ${names} 出現了！`);
     this.time.delayedCall(500, () => this.playerCmdPhase());
   }
-  log(msg) { $('battle-log').innerHTML = msg; }
+  log(msg) { // P0-1：多行保留，不再被下一則瞬間蓋掉（慢一回合誤判主因之一）
+    if (!this.logLines) this.logLines = [];
+    this.logLines.push(msg);
+    if (this.logLines.length > 3) this.logLines.shift();
+    const n = this.logLines.length;
+    $('battle-log').innerHTML = this.logLines.map((m, i) =>
+      `<span class="${i === n - 1 ? '' : (i === n - 2 ? 'lg-old2' : 'lg-old1')}">${m}</span>`).join('<br>');
+  }
+  cmdLabel(cmd, who) {
+    switch (cmd.type) {
+      case 'attack': return '⚔️ 普通攻擊';
+      case 'skill': return '✨ ' + (who === 'pet' && this.petU ? SPECIES[this.petU.ref.species].skill.name : JOBS[S.job].skill);
+      case 'defend': return '🛡️ 防禦';
+      case 'potion': return '🧪 使用藥水';
+      case 'capture': return '🔮 契約珠捕捉';
+      case 'flee': return '🏃 逃跑';
+      default: return cmd.type;
+    }
+  }
   drawBars() {
     const g = this.barG; g.clear();
     const bar = (x, y, w, ratio) => {
@@ -1617,6 +1635,7 @@ class BattleScene extends Phaser.Scene {
     ]);
   }
   petCmdPhase() {
+    if (this.playerCmd) this.log(`📋 ${S.name} 排定：${this.cmdLabel(this.playerCmd, 'hero')}`);
     if (this.petU && this.petU.hp > 0) {
       $('battle-info').textContent = `輪到 ${this.petU.name} 下指令（自動瞄準第一隻敵人）`;
       const sk = SPECIES[this.petU.ref.species].skill;
@@ -1628,6 +1647,7 @@ class BattleScene extends Phaser.Scene {
     } else { this.petCmd = null; this.executeRound(); }
   }
   executeRound() {
+    if (this.petCmd && this.petU) this.log(`📋 ${this.petU.name} 排定：${this.cmdLabel(this.petCmd, 'pet')}`);
     $('battle-cmds').innerHTML = ''; $('battle-info').textContent = '';
     this.enemies.forEach(e => { if (e.shellTurns > 0) e.shellTurns--; });
     if (this.petU && this.petU.shellTurns > 0) this.petU.shellTurns--;
@@ -1648,8 +1668,8 @@ class BattleScene extends Phaser.Scene {
     const a = acts[i];
     const next = () => this.runActs(acts, i + 1);
     if (a.unit === 'enemy' && (a.e.hp <= 0 || a.e.gone)) return next();
-    if (a.unit === 'pet' && (!this.petU || this.petU.hp <= 0)) return next();
-    if (a.unit === 'player' && this.p.hp <= 0) return next();
+    if (a.unit === 'pet' && (!this.petU || this.petU.hp <= 0)) { this.log('💤 寵物已倒下，排定的行動取消'); return next(); }
+    if (a.unit === 'player' && this.p.hp <= 0) { this.log(`💀 ${S.name} 在行動前倒下了，排定的行動取消`); return next(); }
     this.doAction(a, next);
   }
   dmgText(x, y, txt, color) {
