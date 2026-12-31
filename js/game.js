@@ -1185,7 +1185,7 @@ class BattleScene extends Phaser.Scene {
       spr.setScale(spr.scaleX, prevScaleY);
     });
   }
-  // ---------- 技能特效（程序生成紋理，每招不同演出） ----------
+  // ---------- 技能特效 v2（光影版：加色混合發光＋拖尾＋衝擊波，名實相符） ----------
   makeFxTextures() {
     if (this.textures.exists('fx-dot')) return;
     const g = this.make.graphics({ x: 0, y: 0 }, false);
@@ -1194,106 +1194,169 @@ class BattleScene extends Phaser.Scene {
     g.generateTexture('fx-slash', 68, 68); g.clear();
     g.lineStyle(4, 0xffffff, 0.95); g.strokeCircle(30, 30, 27); g.generateTexture('fx-ring', 60, 60); g.clear();
     g.fillStyle(0xffffff, 1); g.fillTriangle(46, 8, 6, 2, 14, 8); g.fillRect(2, 6, 20, 4); g.generateTexture('fx-arrow', 48, 16); g.destroy();
+    // 徑向漸層光暈（發光核心）
+    const cv = this.textures.createCanvas('fx-glow', 128, 128);
+    const ctx = cv.getContext();
+    const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, 128, 128);
+    cv.refresh();
   }
-  fxBurst(x, y, tint, n, speed) {
+  fxGlow(x, y, tint, scale, dur) { // 一團發光：膨脹後淡出（加色混合）
+    const s = this.add.image(x, y, 'fx-glow').setDepth(33).setTint(tint)
+      .setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.85).setScale(scale * 0.4);
+    this.tweens.add({ targets: s, scaleX: scale, scaleY: scale, alpha: 0,
+      duration: this.bd(dur || 420), ease: 'Cubic.easeOut', onComplete: () => s.destroy() });
+    return s;
+  }
+  fxBurst(x, y, tint, n, speed) { // 粒子爆發（加色發光）
     const em = this.add.particles(x, y, 'fx-dot', {
-      speed: { min: 60, max: speed || 260 }, lifespan: { min: 200, max: 480 }, quantity: 0,
-      scale: { start: 0.85, end: 0 }, tint, gravityY: 320, emitting: false
+      speed: { min: 70, max: speed || 300 }, lifespan: { min: 260, max: 620 }, quantity: 0,
+      scale: { start: 1.0, end: 0 }, tint, gravityY: 300, emitting: false,
+      blendMode: Phaser.BlendModes.ADD
     }).setDepth(35);
-    em.explode(n || 14, x, y);
-    this.time.delayedCall(750, () => em.destroy());
+    em.explode(n || 16, x, y);
+    this.time.delayedCall(900, () => em.destroy());
   }
-  fxSlash(x, y, tint, big, flip) {
-    const s = this.add.image(x, y, 'fx-slash').setDepth(36).setTint(tint).setAlpha(0.95);
-    const base = big ? 2.1 : 1.15;
-    s.setScale(base * 0.45); if (flip) s.setFlipX(true);
+  fxSlash(x, y, tint, big, flip) { // 斬擊弧＋中心光暈
+    this.fxGlow(x, y, tint, big ? 2.6 : 1.5, big ? 460 : 320);
+    const s = this.add.image(x, y, 'fx-slash').setDepth(36).setTint(tint).setAlpha(0.98)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    const base = big ? 2.5 : 1.35;
+    s.setScale(base * 0.4); if (flip) s.setFlipX(true);
     s.setRotation(flip ? 0.6 : -0.6);
     this.tweens.add({ targets: s, scaleX: base, scaleY: base, alpha: 0,
-      rotation: s.rotation + (flip ? -0.8 : 0.8), duration: this.bd(big ? 300 : 190),
+      rotation: s.rotation + (flip ? -0.9 : 0.9), duration: this.bd(big ? 430 : 300),
       ease: 'Cubic.easeOut', onComplete: () => s.destroy() });
   }
-  fxProjectile(x1, y1, x2, y2, tex, tint, o, onHit) {
+  fxShockwave(x, y, tint) { // 地面衝擊波環
+    const c = this.add.image(x, y, 'fx-ring').setDepth(34).setTint(tint).setAlpha(0.95)
+      .setBlendMode(Phaser.BlendModes.ADD).setScale(0.5);
+    c.setScale(0.5, 0.22);
+    this.tweens.add({ targets: c, scaleX: 4.6, scaleY: 2.0, alpha: 0, duration: this.bd(520),
+      ease: 'Cubic.easeOut', onComplete: () => c.destroy() });
+  }
+  fxProjectile(x1, y1, x2, y2, tex, tint, o, onHit) { // 投射物＋發光拖尾
     o = o || {};
     const p = this.add.image(x1, y1, tex).setDepth(36);
     if (tint !== null && tint !== undefined) p.setTint(tint);
+    if (o.glow) p.setBlendMode(Phaser.BlendModes.ADD);
     if (o.scale) p.setScale(o.scale);
     p.setRotation(Phaser.Math.Angle.Between(x1, y1, x2, y2));
+    const glow = o.glow ? this.add.image(x1, y1, 'fx-glow').setDepth(35).setTint(tint || 0xffffff)
+      .setBlendMode(Phaser.BlendModes.ADD).setScale((o.scale || 1) * 0.9).setAlpha(0.8) : null;
+    const trail = o.glow ? this.time.addEvent({ delay: 34, loop: true, callback: () => {
+      const d = this.add.image(p.x, p.y, 'fx-glow').setDepth(34).setTint(tint || 0xffffff)
+        .setBlendMode(Phaser.BlendModes.ADD).setScale(0.55).setAlpha(0.5);
+      this.tweens.add({ targets: d, alpha: 0, scaleX: 0.1, scaleY: 0.1, duration: 260, onComplete: () => d.destroy() });
+    } }) : null;
     const st = { t: 0 }, arcH = o.arc !== undefined ? o.arc : 60;
-    this.tweens.add({ targets: st, t: 1, duration: this.bd(o.dur || 260), ease: 'Sine.easeIn',
+    this.tweens.add({ targets: st, t: 1, duration: this.bd(o.dur || 300), ease: 'Sine.easeIn',
       onUpdate: () => {
         p.x = x1 + (x2 - x1) * st.t;
         p.y = y1 + (y2 - y1) * st.t - Math.sin(st.t * Math.PI) * arcH;
-        if (o.spin) p.rotation += 0.4;
+        if (glow) { glow.x = p.x; glow.y = p.y; }
+        if (o.spin) p.rotation += 0.42;
       },
-      onComplete: () => { p.destroy(); if (onHit) onHit(); } });
+      onComplete: () => { if (trail) trail.remove(false); if (glow) glow.destroy(); p.destroy(); if (onHit) onHit(); } });
   }
-  fxShield(spr) {
-    const c = this.add.image(spr.x, spr.y - 12, 'fx-ring').setDepth(34).setTint(0x7fd4ff).setAlpha(0.9).setScale(0.6);
-    this.tweens.add({ targets: c, scaleX: 3.0, scaleY: 3.0, alpha: 0, duration: this.bd(500),
-      ease: 'Cubic.easeOut', onComplete: () => c.destroy() });
+  fxShield(spr) { // 防禦光罩：光暈＋雙環脈衝
+    this.fxGlow(spr.x, spr.y - 20, 0x7fd4ff, 2.2, 700);
+    for (let i = 0; i < 2; i++) {
+      const c = this.add.image(spr.x, spr.y - 12, 'fx-ring').setDepth(34).setTint(0x7fd4ff)
+        .setAlpha(0.95).setScale(0.6).setBlendMode(Phaser.BlendModes.ADD);
+      this.tweens.add({ targets: c, scaleX: 3.2, scaleY: 3.2, alpha: 0, duration: this.bd(760),
+        delay: this.bd(i * 210), ease: 'Cubic.easeOut', onComplete: () => c.destroy() });
+    }
   }
   fxZzz(spr) {
     for (let i = 0; i < 3; i++) {
       const t = this.add.text(spr.x + 26 + i * 16, spr.y - 150 - i * 8, 'Z', { fontSize: (17 + i * 5) + 'px', color: '#b9a7ff', fontStyle: 'bold' }).setDepth(37).setAlpha(0);
-      this.tweens.add({ targets: t, y: t.y - 44, alpha: 1, duration: this.bd(420), delay: this.bd(i * 170), yoyo: true,
+      this.tweens.add({ targets: t, y: t.y - 44, alpha: 1, duration: this.bd(460), delay: this.bd(i * 180), yoyo: true,
         onComplete: () => t.destroy() });
     }
+  }
+  fxChargeUp(spr, tint) { // 詠唱/蓄力：光點向角色匯聚
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const d = this.add.image(spr.x + Math.cos(a) * 95, spr.y - 40 + Math.sin(a) * 62, 'fx-glow')
+        .setDepth(34).setTint(tint).setBlendMode(Phaser.BlendModes.ADD).setScale(0.5).setAlpha(0.85);
+      this.tweens.add({ targets: d, x: spr.x, y: spr.y - 55, alpha: 0.1, duration: this.bd(360),
+        ease: 'Cubic.easeIn', onComplete: () => d.destroy() });
+    }
+    this.fxGlow(spr.x, spr.y - 55, tint, 1.7, 480);
   }
   // 攻擊演出總管：kind 決定演出，impact() 在命中瞬間呼叫（套用傷害與數字）
   strikeFx(kind, atk, tgt, impact) {
     const dir = tgt.x >= atk.x ? 1 : -1;
     const tx = tgt.x, ty = tgt.y - 60;
     switch (kind) {
-      case 'heavy': { // 重斬：蓄力→大斬擊＋震屏＋火花
-        this.tweens.add({ targets: atk, x: atk.x - dir * 22, duration: this.bd(150), yoyo: true,
-          onComplete: () => {
-            this.tweens.add({ targets: atk, x: atk.x + dir * 40, duration: this.bd(90), yoyo: true });
-            this.fxSlash(tx, ty, 0xffa726, true, dir < 0);
-            this.time.delayedCall(this.bd(80), () => this.fxSlash(tx + 12, ty + 8, 0xffe082, true, dir < 0));
-            this.fxBurst(tx, ty, 0xffb74d, 16, 320);
-            this.cameras.main.shake(this.bd(130), 0.0045);
-            impact();
-          } });
+      case 'heavy': { // 重斬：金光匯聚蓄力→交叉雙斬＋衝擊波＋震屏
+        this.fxChargeUp(atk, 0xffc94d);
+        this.time.delayedCall(this.bd(330), () => {
+          this.tweens.add({ targets: atk, x: atk.x + dir * 44, duration: this.bd(100), yoyo: true });
+          this.fxSlash(tx, ty, 0xffa726, true, dir < 0);
+          this.time.delayedCall(this.bd(120), () => this.fxSlash(tx + 10, ty + 10, 0xffe082, true, dir >= 0));
+          this.fxShockwave(tx, tgt.y + 26, 0xffc94d);
+          this.fxBurst(tx, ty, 0xffb74d, 20, 360);
+          this.cameras.main.shake(this.bd(150), 0.005);
+          impact();
+        });
         break; }
-      case 'arrows': { // 連珠箭：兩支箭先後命中
-        this.fxProjectile(atk.x + dir * 40, atk.y - 70, tx, ty - 16, 'fx-arrow', null, { arc: 46, dur: 240 },
+      case 'arrows': { // 連珠箭：青藍光箭帶拖尾，兩箭先後命中
+        this.fxProjectile(atk.x + dir * 40, atk.y - 70, tx, ty - 16, 'fx-arrow', 0x9be7ff, { arc: 46, dur: 270, glow: true },
           () => { this.flashHit(tgt); impact(0); });
-        this.time.delayedCall(this.bd(210), () =>
-          this.fxProjectile(atk.x + dir * 40, atk.y - 84, tx, ty - 2, 'fx-arrow', null, { arc: 60, dur: 240 },
+        this.time.delayedCall(this.bd(230), () =>
+          this.fxProjectile(atk.x + dir * 40, atk.y - 84, tx, ty - 2, 'fx-arrow', 0x9be7ff, { arc: 60, dur: 270, glow: true },
             () => { this.flashHit(tgt); impact(1); }));
         break; }
-      case 'powder': { // 催眠粉：紫粉飄向敵人
-        for (let i = 0; i < 9; i++) {
-          this.time.delayedCall(this.bd(i * 45), () =>
-            this.fxProjectile(atk.x + dir * 30, atk.y - 80 + rand(-16, 16), tx + rand(-26, 26), ty + rand(-20, 20),
-              'fx-dot', 0xb388ff, { arc: 26, dur: 430, scale: rand(0.7, 1.25) }, null));
+      case 'powder': { // 催眠粉：紫粉星塵旋繞敵人
+        for (let i = 0; i < 12; i++) {
+          this.time.delayedCall(this.bd(i * 40), () =>
+            this.fxProjectile(atk.x + dir * 30, atk.y - 80 + rand(-16, 16), tx + rand(-30, 30), ty + rand(-24, 24),
+              'fx-glow', 0xce93d8, { arc: 30, dur: 480, scale: rand(0.35, 0.6), glow: true }, null));
         }
-        this.time.delayedCall(this.bd(520), () => { this.fxBurst(tx, ty, 0xce93d8, 10, 130); impact(); });
+        this.time.delayedCall(this.bd(600), () => {
+          this.fxGlow(tx, ty, 0xb388ff, 2.6, 620);
+          this.fxBurst(tx, ty, 0xce93d8, 12, 150);
+          impact();
+        });
         break; }
-      case 'seeds': { // 種子連彈：三顆種子連射，最後一顆結算
+      case 'seeds': { // 種子連彈：三顆翠綠光種帶葉光拖尾
         for (let i = 0; i < 3; i++) {
-          this.time.delayedCall(this.bd(i * 120), () =>
+          this.time.delayedCall(this.bd(i * 140), () =>
             this.fxProjectile(atk.x + dir * 26, atk.y - 66, tx + rand(-14, 14), ty + rand(-12, 12),
-              'fx-dot', 0x66bb4a, { arc: 74, dur: 250, scale: 1.15 },
-              () => { this.flashHit(tgt); if (i === 2) impact(); else this.dmgText(tx, ty - 60, '·', '#a5d6a7'); }));
+              'fx-dot', 0x7dff6a, { arc: 78, dur: 280, scale: 1.3, glow: true },
+              () => { this.flashHit(tgt); this.fxBurst(tx, ty, 0x69f0ae, 5, 170); if (i === 2) impact(); else this.dmgText(tx, ty - 60, '·', '#a5d6a7'); }));
         }
         break; }
-      case 'rock': { // 岩殼：巨石高拋砸落＋塵土
-        this.fxProjectile(atk.x, atk.y - 110, tx, ty - 10, 'fx-dot', 0x9e8d7a, { arc: 190, dur: 430, scale: 3.4 },
-          () => { this.fxBurst(tx, ty + 16, 0xbcaaa4, 15, 240); this.cameras.main.shake(this.bd(90), 0.003); impact(); });
+      case 'rock': { // 岩殼衝擊：燃塵巨石天降＋衝擊波＋震屏
+        this.fxProjectile(atk.x, atk.y - 120, tx, ty - 6, 'fx-dot', 0xa8896a, { arc: 200, dur: 470, scale: 3.6, glow: true },
+          () => { this.fxShockwave(tx, tgt.y + 26, 0xd7a06a); this.fxBurst(tx, ty + 10, 0xbcaaa4, 18, 270);
+            this.fxGlow(tx, ty, 0xffc98a, 2.4, 420); this.cameras.main.shake(this.bd(110), 0.0038); impact(); });
         break; }
-      case 'wind': { // 風刃：綠色旋刃直飛
-        this.fxProjectile(atk.x + dir * 24, atk.y - 70, tx, ty, 'fx-slash', 0x69f0ae, { arc: 8, dur: 210, scale: 1.5, spin: true },
-          () => { this.fxBurst(tx, ty, 0xa5d6a7, 8, 200); impact(); });
+      case 'wind': { // 風刃：三道翠綠旋刃連飛
+        for (let i = 0; i < 3; i++) {
+          this.time.delayedCall(this.bd(i * 110), () =>
+            this.fxProjectile(atk.x + dir * 24, atk.y - 70 + (i - 1) * 16, tx, ty + (i - 1) * 14, 'fx-slash', 0x69f0ae,
+              { arc: 10, dur: 230, scale: 1.6, spin: true, glow: true },
+              () => { this.flashHit(tgt); if (i === 2) { this.fxBurst(tx, ty, 0xa5d6a7, 10, 220); impact(); } }));
+        }
         break; }
-      case 'charge': { // 衝撞：大步衝撞＋塵土，之後由呼叫端補硬殼光圈
-        this.tweens.add({ targets: atk, x: atk.x + dir * 74, duration: this.bd(150), yoyo: true, ease: 'Cubic.easeIn',
-          onComplete: () => { this.fxBurst(tx - dir * 20, ty + 30, 0xd7ccc8, 10, 180); impact(); } });
+      case 'charge': { // 硬殼衝撞：琥珀氣焰裹身衝撞＋衝擊塵環
+        const aura = this.add.image(atk.x, atk.y - 40, 'fx-glow').setDepth(34).setTint(0xffb74d)
+          .setBlendMode(Phaser.BlendModes.ADD).setScale(2.2).setAlpha(0.85);
+        this.tweens.add({ targets: atk, x: atk.x + dir * 76, duration: this.bd(210), yoyo: true, ease: 'Cubic.easeIn',
+          onUpdate: () => { aura.x = atk.x; aura.y = atk.y - 40; },
+          onComplete: () => { aura.destroy(); this.fxShockwave(tx - dir * 16, tgt.y + 26, 0xffb74d);
+            this.fxBurst(tx - dir * 20, ty + 26, 0xd7ccc8, 12, 200); impact(); } });
         break; }
-      case 'slash': // 普攻：小斬擊
-        this.lunge(atk, dir, () => { this.fxSlash(tx, ty, 0xffffff, false, dir < 0); impact(); });
+      case 'slash': // 普攻：白金斬弧
+        this.lunge(atk, dir, () => { this.fxSlash(tx, ty, 0xfff3c4, false, dir < 0); impact(); });
         break;
-      default: // 咬/撞：撲擊＋紅色小斬
+      default: // 咬/撞：撲擊＋赤紅斬弧
         this.lunge(atk, dir, () => { this.fxSlash(tx, ty, 0xff8a80, false, dir < 0); impact(); });
     }
   }
