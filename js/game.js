@@ -873,7 +873,7 @@ class WorldScene extends Phaser.Scene {
       }
       this.add.text(p.x, p.y - 64, '🌀 傳送陣', { fontSize: '16px', color: '#dff4ff', backgroundColor: 'rgba(16,42,66,.65)',
         padding: { x: 7, y: 3 } }).setOrigin(0.5).setDepth(5000);
-      this.interactables.push({ x: p.x, y: p.y, label: '傳送陣', action: () => openTeleport(p) });
+      this.interactables.push({ x: p.x, y: p.y, radius: 150, label: '傳送陣', action: () => openTeleport(p) });
     });
 
     // 出口
@@ -956,7 +956,7 @@ class WorldScene extends Phaser.Scene {
     // 互動偵測（NPC / 告示牌）
     let near = null;
     for (const it of this.interactables) {
-      if (Phaser.Math.Distance.Between(this.player.x, this.player.y, it.x, it.y) < 100) { near = it; break; }
+      if (Phaser.Math.Distance.Between(this.player.x, this.player.y, it.x, it.y) < (it.radius || 100)) { near = it; break; }
     }
     const btn = $('btn-interact');
     if (DLG.active) {
@@ -1263,7 +1263,7 @@ class BattleScene extends Phaser.Scene {
   }
   fxGlow(x, y, tint, scale, dur) { // 一團發光：膨脹後淡出（加色混合）
     const s = this.add.image(x, y, 'fx-glow').setDepth(33).setTint(tint)
-      .setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.85).setScale(scale * 0.4);
+      .setAlpha(0.85).setScale(scale * 0.4);
     this.tweens.add({ targets: s, scaleX: scale, scaleY: scale, alpha: 0,
       duration: this.bd(dur || 640), ease: 'Cubic.easeOut', onComplete: () => s.destroy() });
     return s;
@@ -1272,15 +1272,14 @@ class BattleScene extends Phaser.Scene {
     const em = this.add.particles(x, y, 'fx-dot', {
       speed: { min: 70, max: speed || 300 }, lifespan: { min: 260, max: 620 }, quantity: 0,
       scale: { start: 1.0, end: 0 }, tint, gravityY: 300, emitting: false,
-      blendMode: Phaser.BlendModes.ADD
-    }).setDepth(35);
+          }).setDepth(35);
     em.explode(n || 16, x, y);
     this.time.delayedCall(900, () => em.destroy());
   }
   fxSlash(x, y, tint, big, flip) { // 斬擊弧＋中心光暈
     this.fxGlow(x, y, tint, big ? 2.6 : 1.5, big ? 680 : 480);
     const s = this.add.image(x, y, 'fx-slash').setDepth(36).setTint(tint).setAlpha(0.98)
-      .setBlendMode(Phaser.BlendModes.ADD);
+      ;
     const base = big ? 2.5 : 1.35;
     s.setScale(base * 0.4); if (flip) s.setFlipX(true);
     s.setRotation(flip ? 0.6 : -0.6);
@@ -1290,7 +1289,7 @@ class BattleScene extends Phaser.Scene {
   }
   fxShockwave(x, y, tint) { // 地面衝擊波環
     const c = this.add.image(x, y, 'fx-ring').setDepth(34).setTint(tint).setAlpha(0.95)
-      .setBlendMode(Phaser.BlendModes.ADD).setScale(0.5);
+      .setScale(0.5);
     c.setScale(0.5, 0.22);
     this.tweens.add({ targets: c, scaleX: 4.6, scaleY: 2.0, alpha: 0, duration: this.bd(520),
       ease: 'Cubic.easeOut', onComplete: () => c.destroy() });
@@ -1299,14 +1298,14 @@ class BattleScene extends Phaser.Scene {
     o = o || {};
     const p = this.add.image(x1, y1, tex).setDepth(36);
     if (tint !== null && tint !== undefined) p.setTint(tint);
-    if (o.glow) p.setBlendMode(Phaser.BlendModes.ADD);
+    if (o.glow) p;
     if (o.scale) p.setScale(o.scale);
     p.setRotation(Phaser.Math.Angle.Between(x1, y1, x2, y2));
     const glow = o.glow ? this.add.image(x1, y1, 'fx-glow').setDepth(35).setTint(tint || 0xffffff)
-      .setBlendMode(Phaser.BlendModes.ADD).setScale((o.scale || 1) * 0.9).setAlpha(0.8) : null;
+      .setScale((o.scale || 1) * 0.9).setAlpha(0.8) : null;
     const trail = o.glow ? this.time.addEvent({ delay: 34, loop: true, callback: () => {
       const d = this.add.image(p.x, p.y, 'fx-glow').setDepth(34).setTint(tint || 0xffffff)
-        .setBlendMode(Phaser.BlendModes.ADD).setScale(0.55).setAlpha(0.5);
+        .setScale(0.55).setAlpha(0.5);
       this.tweens.add({ targets: d, alpha: 0, scaleX: 0.1, scaleY: 0.1, duration: 260, onComplete: () => d.destroy() });
     } }) : null;
     const st = { t: 0 }, arcH = o.arc !== undefined ? o.arc : 60;
@@ -1323,7 +1322,7 @@ class BattleScene extends Phaser.Scene {
     this.fxGlow(spr.x, spr.y - 20, 0x7fd4ff, 2.2, 950);
     for (let i = 0; i < 2; i++) {
       const c = this.add.image(spr.x, spr.y - 12, 'fx-ring').setDepth(34).setTint(0x7fd4ff)
-        .setAlpha(0.95).setScale(0.6).setBlendMode(Phaser.BlendModes.ADD);
+        .setAlpha(0.95).setScale(0.6);
       this.tweens.add({ targets: c, scaleX: 3.2, scaleY: 3.2, alpha: 0, duration: this.bd(1080),
         delay: this.bd(i * 210), ease: 'Cubic.easeOut', onComplete: () => c.destroy() });
     }
@@ -1339,7 +1338,7 @@ class BattleScene extends Phaser.Scene {
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;
       const d = this.add.image(spr.x + Math.cos(a) * 95, spr.y - 40 + Math.sin(a) * 62, 'fx-glow')
-        .setDepth(34).setTint(tint).setBlendMode(Phaser.BlendModes.ADD).setScale(0.5).setAlpha(0.85);
+        .setDepth(34).setTint(tint).setScale(0.5).setAlpha(0.85);
       this.tweens.add({ targets: d, x: spr.x, y: spr.y - 55, alpha: 0.1, duration: this.bd(360),
         ease: 'Cubic.easeIn', onComplete: () => d.destroy() });
     }
@@ -1404,7 +1403,7 @@ class BattleScene extends Phaser.Scene {
         break; }
       case 'charge': { // 硬殼衝撞：琥珀氣焰裹身衝撞＋衝擊塵環
         const aura = this.add.image(atk.x, atk.y - 40, 'fx-glow').setDepth(34).setTint(0xffb74d)
-          .setBlendMode(Phaser.BlendModes.ADD).setScale(2.2).setAlpha(0.85);
+          .setScale(2.2).setAlpha(0.85);
         this.tweens.add({ targets: atk, x: atk.x + dir * 76, duration: this.bd(210), yoyo: true, ease: 'Cubic.easeIn',
           onUpdate: () => { aura.x = atk.x; aura.y = atk.y - 40; },
           onComplete: () => { aura.destroy(); this.fxShockwave(tx - dir * 16, tgt.y + 26, 0xffb74d);
