@@ -1042,6 +1042,7 @@ const WORLD_W = 1792, WORLD_H = 1344;
 class WorldScene extends Phaser.Scene {
   constructor(key) { super(key); }
   create() {
+    this.children.list.filter(o => o.texture && o.texture.key && o.texture.key.indexOf('fx-') === 0).forEach(o => o.destroy()); // v8.1 清上一場殘留特效物件
     const cfg = this.cfg;
     this.transitioning = false;
     this.encAcc = 0; this.encNext = rand(150, 280); this.lastPX = null; this.lastPY = null;
@@ -1445,6 +1446,7 @@ class BattleScene extends Phaser.Scene {
   aliveEnemies() { return this.enemies.filter(e => e.hp > 0 && !e.gone); }
   firstAlive() { return this.aliveEnemies()[0] || null; }
   create(data) {
+    this.children.list.filter(o => o.texture && o.texture.key && o.texture.key.indexOf('fx-') === 0).forEach(o => o.destroy()); // v8.1 清上一場殘留特效物件
     this.returnScene = (data && data.returnScene) || 'Field';
     this.pool = (data && data.pool) || ENCOUNTER_POOL;
     this.speedMul = 1; this.over = false; this.busy = false;
@@ -1706,6 +1708,7 @@ class BattleScene extends Phaser.Scene {
       duration: this.bd(D), ease: 'Cubic.easeOut' });
     this.tweens.add({ targets: s, alpha: 0, delay: this.bd(D * 0.45), duration: this.bd(D * 0.55),
       ease: 'Quad.easeIn', onComplete: () => s.destroy() });
+    this.time.delayedCall(this.bd(D + 500), () => { if (s.active) s.destroy(); });
     return s;
   }
   fxBurst(x, y, tint, n, speed) { // 粒子爆發
@@ -1728,6 +1731,7 @@ class BattleScene extends Phaser.Scene {
       ease: 'Cubic.easeOut' });
     this.tweens.add({ targets: s, alpha: 0, delay: this.bd(hold), duration: this.bd(total - hold),
       ease: 'Quad.easeIn', onComplete: () => s.destroy() });
+    this.time.delayedCall(this.bd(total + 500), () => { if (s.active) s.destroy(); });
   }
   fxShockwave(x, y, tint) { // 地面衝擊波環（保持→淡出）
     const c = this.add.image(x, y, 'fx-ring').setDepth(34).setTint(tint).setAlpha(0.95)
@@ -1897,7 +1901,7 @@ class BattleScene extends Phaser.Scene {
     if (!this._dark) this._dark = this.add.rectangle(480, 300, 960, 600, 0x060a18).setDepth(9).setAlpha(0);
     const d = this._dark;
     this.tweens.killTweensOf(d); d.setAlpha(0);
-    this.tweens.add({ targets: d, alpha: 0.26, duration: this.bd(70), yoyo: true, hold: this.bd(140), onComplete: () => d.setAlpha(0) });
+    this.tweens.add({ targets: d, alpha: 0.30, duration: this.bd(70), yoyo: true, hold: this.bd(230), onComplete: () => d.setAlpha(0) });
   }
   impactFeel(dmg, big) { // v8 打擊回饋：震屏隨傷害縮放＋頓幀分級＋大招暗場
     this.cameras.main.shake(110, Math.min(0.0022 + dmg * 0.00011, 0.0085));
