@@ -157,6 +157,22 @@
                border:2px solid #c9a959; border-radius:10px; padding:7px 13px; font-size:14px; cursor:pointer; box-shadow:0 3px 0 #4a3814; }
   #btn-speed:active { transform:translateY(2px); box-shadow:0 1px 0 #4a3814; }
   .hidden { display:none !important; }
+
+  /* v3：小地圖＋底部橢圓功能列＋圖鑑 */
+  #minimap { position:fixed; top:60px; right:12px; z-index:55; display:none; background:#f3e5c3;
+    border:3px solid #6d4c2f; border-radius:10px; padding:5px 5px 3px; box-shadow:0 4px 12px rgba(0,0,0,.35); text-align:center; }
+  #mm-label { font-size:11px; color:#5a4020; font-weight:bold; margin-top:2px; }
+  #funcbar { position:fixed; left:50%; transform:translateX(-50%); bottom:10px; z-index:55; display:none;
+    gap:2px; background:linear-gradient(180deg,#8a6844,#6d4c2f); border:3px solid #4a3814; border-radius:999px;
+    padding:6px 14px; box-shadow:0 4px 14px rgba(0,0,0,.45); }
+  #funcbar button { background:transparent; border:none; color:#ffe9b0; font-family:inherit; cursor:pointer;
+    display:flex; flex-direction:column; align-items:center; gap:0; padding:2px 9px; border-radius:999px; font-size:11px; }
+  #funcbar button:active { background:rgba(255,233,176,.18); }
+  #funcbar .fi { font-size:19px; line-height:1.15; }
+  .dex-card { display:flex; gap:12px; align-items:center; background:rgba(255,251,240,.7);
+    border:2px solid #c9a86a; border-radius:12px; padding:8px 10px; margin-bottom:8px; text-align:left; }
+  .dex-card img { width:74px; height:74px; object-fit:contain; }
+  .dex-card img.silhouette { filter:brightness(0) opacity(.55); }
 </style>
 </head>
 <body>
@@ -174,11 +190,25 @@
   <div>💰 <span id="hud-gold">0</span> 金幣　🔮 契約珠 ×<span id="hud-orbs">0</span>　🧪 藥水 ×<span id="hud-potions">0</span></div>
   <div>🍳 料理熟練度 Lv.<span id="hud-cook">1</span>（<span id="hud-cookexp">0</span>/100）</div>
   <div id="hud-quest">🎯 任務：—</div>
-  <div>
+  <div style="display:none">
     <button id="btn-box">🐾 寵物收藏盒</button>
     <button id="btn-help">？ 說明</button>
   </div>
-  <button class="mini" id="btn-wipe">重置存檔</button>
+  <button class="mini" id="btn-wipe" style="display:none">重置存檔</button>
+</div>
+
+<div id="minimap">
+  <canvas id="mm-canvas" width="176" height="128"></canvas>
+  <div id="mm-label">—</div>
+</div>
+
+<div id="funcbar">
+  <button data-fn="status"><span class="fi">📊</span>狀態</button>
+  <button data-fn="skill"><span class="fi">✨</span>技能</button>
+  <button data-fn="items"><span class="fi">🎒</span>物品</button>
+  <button data-fn="pet"><span class="fi">🐾</span>寵物</button>
+  <button data-fn="dex"><span class="fi">📖</span>圖鑑</button>
+  <button data-fn="system"><span class="fi">⚙️</span>系統</button>
 </div>
 
 <button id="btn-mute" title="音效開關">🔊</button>
