@@ -1247,10 +1247,23 @@ class BattleScene extends Phaser.Scene {
     if (this.textures.exists('fx-dot')) return;
     const g = this.make.graphics({ x: 0, y: 0 }, false);
     g.fillStyle(0xffffff, 1); g.fillCircle(8, 8, 8); g.generateTexture('fx-dot', 16, 16); g.clear();
-    g.lineStyle(11, 0xffffff, 1); g.beginPath(); g.arc(34, 34, 25, -1.0, 1.0, false); g.strokePath();
-    g.generateTexture('fx-slash', 68, 68); g.clear();
-    g.lineStyle(4, 0xffffff, 0.95); g.strokeCircle(30, 30, 27); g.generateTexture('fx-ring', 60, 60); g.clear();
     g.fillStyle(0xffffff, 1); g.fillTriangle(46, 8, 6, 2, 14, 8); g.fillRect(2, 6, 20, 4); g.generateTexture('fx-arrow', 48, 16); g.destroy();
+    // 斬擊弧與光環改用 Canvas 紋理（Graphics 弧線描邊紋理實測未渲染；Canvas 路徑與 fx-glow 同，已證實可見）
+    const sc = this.textures.createCanvas('fx-slash', 96, 96);
+    const sx = sc.getContext();
+    sx.lineCap = 'round';
+    sx.strokeStyle = 'rgba(255,255,255,0.45)'; sx.lineWidth = 26;
+    sx.beginPath(); sx.arc(48, 48, 32, -0.9, 1.1); sx.stroke();
+    sx.strokeStyle = '#ffffff'; sx.lineWidth = 14;
+    sx.beginPath(); sx.arc(48, 48, 32, -0.9, 1.1); sx.stroke();
+    sc.refresh();
+    const rc = this.textures.createCanvas('fx-ring', 96, 96);
+    const rx = rc.getContext();
+    rx.strokeStyle = 'rgba(255,255,255,0.5)'; rx.lineWidth = 13;
+    rx.beginPath(); rx.arc(48, 48, 38, 0, Math.PI * 2); rx.stroke();
+    rx.strokeStyle = '#ffffff'; rx.lineWidth = 6;
+    rx.beginPath(); rx.arc(48, 48, 38, 0, Math.PI * 2); rx.stroke();
+    rc.refresh();
     // 徑向漸層光暈（發光核心）
     const cv = this.textures.createCanvas('fx-glow', 128, 128);
     const ctx = cv.getContext();
@@ -1284,7 +1297,7 @@ class BattleScene extends Phaser.Scene {
     s.setScale(base * 0.4); if (flip) s.setFlipX(true);
     s.setRotation(flip ? 0.6 : -0.6);
     this.tweens.add({ targets: s, scaleX: base, scaleY: base, alpha: 0,
-      rotation: s.rotation + (flip ? -0.9 : 0.9), duration: this.bd(big ? 640 : 460),
+      rotation: s.rotation + (flip ? -0.9 : 0.9), duration: this.bd(big ? 1100 : 800),
       ease: 'Cubic.easeOut', onComplete: () => s.destroy() });
   }
   fxShockwave(x, y, tint) { // 地面衝擊波環
@@ -1323,7 +1336,7 @@ class BattleScene extends Phaser.Scene {
     for (let i = 0; i < 2; i++) {
       const c = this.add.image(spr.x, spr.y - 12, 'fx-ring').setDepth(34).setTint(0x7fd4ff)
         .setAlpha(0.95).setScale(0.6);
-      this.tweens.add({ targets: c, scaleX: 3.2, scaleY: 3.2, alpha: 0, duration: this.bd(1080),
+      this.tweens.add({ targets: c, scaleX: 3.2, scaleY: 3.2, alpha: 0, duration: this.bd(1700),
         delay: this.bd(i * 210), ease: 'Cubic.easeOut', onComplete: () => c.destroy() });
     }
   }
