@@ -775,7 +775,7 @@ function openWorldMap() {
     b.addEventListener('click', () => travelTo(b.dataset.go)));
 }
 function travelTo(key) {
-  const spawns = { Town: { x: 1232 + PANEL_OX, y: 852 + PANEL_OY }, Field: { x: 896 + PANEL_OX, y: 330 + PANEL_OY }, Forest: { x: 896 + PANEL_OX, y: 720 + PANEL_OY } };
+  const spawns = { Town: { x: 2300, y: 1580 }, Field: { x: 1792, y: 580 }, Forest: { x: 820, y: 1344 } };
   const sc = window.__worldScene;
   if (!sc || !spawns[key]) return;
   closePanel();
@@ -1021,57 +1021,23 @@ const PROP_DEFS = {
   fence:   { tex: 'prop-fence',   w: 118, col: [106, 10] },
   barrel:  { tex: 'prop-barrel',  w: 54,  col: [44, 14] },
   crate:   { tex: 'prop-crate',   w: 58,  col: [48, 16] },
-  well:    { tex: 'prop-well',    w: 100, col: [86, 22] }
+  well:    { tex: 'prop-well',    w: 100, col: [86, 22] },
+  housewood:  { tex: 'prop-house-wood',  w: 330, col: [280, 40] },
+  housestone: { tex: 'prop-house-stone', w: 310, col: [265, 40] },
+  shop:       { tex: 'prop-shop',        w: 350, col: [300, 42] },
+  fountain:   { tex: 'prop-fountain',    w: 290, col: [230, 38] },
+  shrooms:    { tex: 'prop-shroom-cluster', w: 135, col: [85, 20] },
+  rock:       { tex: 'prop-rock',        w: 115, col: [85, 22] },
+  pond:       { tex: 'prop-pond',        w: 540, col: null, flat: true }
 };
 
 // ---------------- 世界場景（主城 / 草原共用） ----------------
 const WORLD_W = 1792, WORLD_H = 1344;
-// v5 大地圖：每張圖 3584×2688（原精緻區 1792×1344 置於中央，四周以地面材質＋延伸內容鋪滿）；
-// 地圖之間只用傳送陣連通（步行出口移除）。座標統一位移 PANEL_OX/PANEL_OY。
-const PANEL_OX = 896, PANEL_OY = 672, BIG_W = 3584, BIG_H = 2688;
-const BIG_EXT = {
-  Field: {
-    grass: [[450, 620, 680, 480], [3150, 620, 640, 480], [480, 2050, 680, 520], [3120, 2080, 660, 500], [1792, 320, 1500, 340], [1792, 2400, 1500, 360]],
-    props: [['tree', 420, 420], ['pine', 3160, 400], ['tree', 400, 1150], ['pine', 3180, 1180], ['flowers', 900, 380], ['flowers', 2700, 2380], ['tree', 700, 2300], ['pine', 2900, 2350], ['lamp', 1050, 2450], ['lamp', 2550, 300], ['sign', 3200, 1450], ['flowers', 3300, 900], ['tree', 250, 1750], ['pine', 3350, 1800]],
-    signs: [{ x: 3200, y: 1450, lines: ['草原東境 — 再往外是王國邊界', '想去螢光森林，請回草原中央用傳送陣。'] }]
-  },
-  Forest: {
-    grass: [[450, 620, 680, 480], [3150, 620, 640, 480], [480, 2050, 680, 520], [3120, 2080, 660, 500], [1792, 330, 1400, 330]],
-    props: [['pine', 420, 420], ['tree', 3160, 420], ['pine', 400, 1200], ['tree', 3200, 1150], ['lamp', 900, 420], ['lamp', 2700, 2300], ['flowers', 700, 2350], ['flowers', 2900, 380], ['pine', 250, 1800], ['tree', 3350, 1850], ['sign', 450, 1450], ['pine', 1500, 2450], ['tree', 2100, 250]],
-    signs: [{ x: 450, y: 1450, lines: ['螢光森林・西境', '林子越深，螢光越亮 — 月羽鴞在深處守夜。'] }]
-  },
-  Town: {
-    props: [['stall', 700, 900], ['stall', 2900, 900], ['fence', 500, 1500], ['fence', 3100, 1500], ['well', 1792, 2350], ['lamp', 600, 600], ['lamp', 3000, 600], ['lamp', 600, 2100], ['lamp', 3000, 2100], ['tree', 420, 1050], ['tree', 3160, 1050], ['barrel', 760, 980], ['crate', 2840, 980], ['flowers', 1200, 2400], ['flowers', 2400, 2400], ['sign', 1650, 2280]],
-    signs: [{ x: 1650, y: 2280, lines: ['晨光城・南郊', '城牆之外就是微風草原 — 出城請走廣場旁的傳送陣。'] }]
-  }
-};
-function bigVersion(cfg, key) {
-  if (cfg._big) return cfg;
-  const OX = PANEL_OX, OY = PANEL_OY;
-  const shR = arr => (arr || []).map(r => [r[0] + OX, r[1] + OY, r[2], r[3]]);
-  cfg.blockers = shR(cfg.blockers);
-  cfg.grass = shR(cfg.grass);
-  cfg.props = (cfg.props || []).map(p => [p[0], p[1] + OX, p[2] + OY]);
-  cfg.npcs = (cfg.npcs || []).map(n => ({ ...n, x: n.x + OX, y: n.y + OY }));
-  cfg.signs = (cfg.signs || []).map(sg => ({ ...sg, x: sg.x + OX, y: sg.y + OY }));
-  cfg.portals = (cfg.portals || []).map(p => ({ ...p, x: p.x + OX, y: p.y + OY,
-    dests: p.dests.map(d => ({ ...d, spawn: { x: d.spawn.x + OX, y: d.spawn.y + OY } })) }));
-  cfg.defaultSpawn = { x: cfg.defaultSpawn.x + OX, y: cfg.defaultSpawn.y + OY };
-  cfg.exits = []; // 地圖之間只用傳送陣
-  cfg.blockers.push([BIG_W / 2, 36, BIG_W, 72], [BIG_W / 2, BIG_H - 36, BIG_W, 72], [36, BIG_H / 2, 72, BIG_H], [BIG_W - 36, BIG_H / 2, 72, BIG_H]);
-  const EXT = BIG_EXT[key] || {};
-  cfg.grass = cfg.grass.concat(EXT.grass || []);
-  cfg.props = cfg.props.concat(EXT.props || []);
-  cfg.signs = cfg.signs.concat(EXT.signs || []);
-  cfg.w = BIG_W; cfg.h = BIG_H;
-  cfg.ground = ({ Town: 'ground-stone', Field: 'ground-grass', Forest: 'ground-forest' })[key];
-  cfg._big = true;
-  return cfg;
-}
+// v6 物件地圖：三張圖皆以大地圖座標（3584×2688）直接撰寫，地面材質＋獨立物件組成
 class WorldScene extends Phaser.Scene {
   constructor(key) { super(key); }
   create() {
-    const cfg = bigVersion(this.cfg, this.scene.key); this.cfg = cfg;
+    const cfg = this.cfg;
     this.transitioning = false;
     this.encAcc = 0; this.encNext = rand(150, 280); this.lastPX = null; this.lastPY = null;
     this.facing = 'down';
@@ -1085,7 +1051,7 @@ class WorldScene extends Phaser.Scene {
       ] };
     AU.startBgm();
     if (cfg.ground) this.add.tileSprite(0, 0, cfg.w, cfg.h, cfg.ground).setOrigin(0, 0).setDepth(-1);
-    this.add.image(PANEL_OX, PANEL_OY, cfg.tex).setOrigin(0, 0).setDepth(0);
+    if (cfg.tex) this.add.image(0, 0, cfg.tex).setOrigin(0, 0).setDepth(0);
     this.physics.world.setBounds(0, 0, cfg.w || WORLD_W, cfg.h || WORLD_H);
     this.cameras.main.setBounds(0, 0, cfg.w || WORLD_W, cfg.h || WORLD_H);
 
@@ -1140,7 +1106,7 @@ class WorldScene extends Phaser.Scene {
 
     // 主城廣場：契約紋陣（巨型法陣地磚，緩慢旋轉）
     if (this.scene.key === 'Town') {
-      const pr = this.add.image(896 + PANEL_OX, 735 + PANEL_OY, 'tex-plaza-ring').setDepth(1).setAlpha(0.68);
+      const pr = this.add.image(1792, 1410, 'tex-plaza-ring').setDepth(1).setAlpha(0.68);
       pr.setDisplaySize(660, 660);
       this.tweens.add({ targets: pr, rotation: Math.PI * 2, duration: 120000, repeat: -1 });
     }
@@ -1309,38 +1275,33 @@ class WorldScene extends Phaser.Scene {
 
 // 主城碰撞（縮小至建築基座）
 const TOWN_BLOCKERS = [
-  [896, 150, 1792, 300],        // 北側建築群基座
-  [200, 540, 400, 340],         // 西側建築
-  [1580, 470, 420, 420],        // 東側建築
-  [896, 735, 300, 230],         // 中央噴泉
-  [580, 540, 210, 130],         // 西北攤位
-  [1150, 540, 240, 130],        // 東北攤位
-  [1240, 915, 240, 160],        // 東南攤位
-  [330, 635, 180, 140],         // 西側食攤
-  [330, 1010, 380, 180],        // 西南花圃
-  [1200, 1125, 330, 110]        // 南側樹籬
+  [1792, 36, 3584, 72], [1792, 2652, 3584, 72], [36, 1344, 72, 2688], [3548, 1344, 72, 2688]
 ];
 const TOWN_PROPS = [
-  ['tree', 185, 1130], ['tree', 1655, 1120], ['pine', 90, 950], ['pine', 1705, 905],
-  ['stall', 580, 545], ['stall', 1150, 545],
-  ['sign', 782, 1262],
-  ['lamp', 700, 1095], ['lamp', 1095, 1095],
-  ['well', 1425, 890],
-  ['barrel', 392, 762], ['crate', 452, 782], ['barrel', 508, 766],
-  ['flowers', 430, 1060], ['flowers', 1330, 1030], ['flowers', 690, 880], ['flowers', 1080, 860],
-  ['fence', 742, 1305], ['fence', 1055, 1305]
+  ['shop', 1150, 760], ['housewood', 1792, 680], ['housestone', 2450, 760],
+  ['housestone', 2950, 1200], ['housewood', 520, 1050],
+  ['stall', 650, 1380], ['stall', 2450, 1130],
+  ['fountain', 1792, 1130],
+  ['housewood', 800, 2200], ['housestone', 2800, 2200], ['housewood', 1450, 2400], ['housestone', 2200, 2420],
+  ['sign', 1650, 1580], ['sign', 1792, 2470],
+  ['well', 1400, 2450],
+  ['lamp', 1792, 900], ['lamp', 1000, 1410], ['lamp', 2600, 1410], ['lamp', 1792, 1950], ['lamp', 700, 760], ['lamp', 2900, 760],
+  ['tree', 300, 420], ['tree', 3300, 420], ['tree', 300, 2420], ['tree', 3300, 2420], ['tree', 1250, 1950], ['tree', 2350, 1950],
+  ['fence', 900, 1780], ['fence', 1018, 1780], ['fence', 2566, 1780], ['fence', 2684, 1780],
+  ['barrel', 960, 900], ['crate', 1330, 910], ['barrel', 2870, 1290], ['crate', 700, 1470],
+  ['flowers', 1500, 1230], ['flowers', 2100, 1230], ['flowers', 1500, 1680], ['flowers', 2100, 1680], ['flowers', 600, 2520], ['flowers', 3000, 2520]
 ];
 const TOWN_NPCS = [
-  { x: 896, y: 520, tex: 'npc-appraiser', name: '鑑定師',
+  { x: 650, y: 1520, tex: 'npc-appraiser', name: '鑑定師',
     lines: ['把抓到的魔寵交給我，我能看透牠們的潛力。', '鑑定一隻 50 金幣，揭曉五維成長與評級，絕不藏私！'],
     open: () => openAppraise() },
-  { x: 450, y: 700, tex: 'npc-shop', name: '商店老闆',
+  { x: 1150, y: 920, tex: 'npc-shop', name: '商店老闆',
     lines: ['歡迎光臨魔寵商店！契約珠、藥水都齊全。', '多抓的重複魔寵也可以賣給我，價格公道喔。'],
     open: () => openShop() },
-  { x: 1300, y: 670, tex: 'npc-guild', name: '公會職員',
+  { x: 2950, y: 1360, tex: 'npc-guild', name: '公會職員',
     lines: ['冒險者公會歡迎你。委託都按順序發布，完成就有獎勵。', '想換職業的話，公會也能幫你辦理重置。'],
     open: () => openGuild() },
-  { x: 1000, y: 1035, tex: 'npc-cook', name: '料理師',
+  { x: 2450, y: 1270, tex: 'npc-cook', name: '料理師',
     lines: ['料理是獨立的修煉，跟職業無關，誰都能學！', '做份飼料餵你的夥伴，忠誠度會提升喔。'],
     open: () => openCook() }
 ];
@@ -1348,12 +1309,13 @@ class TownScene extends WorldScene {
   constructor() {
     super('Town');
     this.cfg = {
-      tex: 'town', isField: false, blockers: TOWN_BLOCKERS, npcs: TOWN_NPCS, props: TOWN_PROPS, grass: null,
-      signs: [{ x: 782, y: 1262, lines: ['晨光城 — 往南是微風草原'] }],
-      defaultSpawn: { x: 896, y: 980 },
-      exits: [{ x: 900, y: 1322, w: 230, h: 48, to: 'Field', spawn: { x: 896, y: 280 }, label: '▼ 晨光草原', lx: 900, ly: 1272 }],
-      portals: [{ x: 1232, y: 762, dests: [{ to: 'Field', label: '微風草原', spawn: { x: 896, y: 330 } }, { to: 'Forest', label: '螢光森林', spawn: { x: 896, y: 720 } }] }],
-      onEnter: () => {
+      tex: null, ground: 'ground-stone', w: 3584, h: 2688, isField: false, blockers: TOWN_BLOCKERS, npcs: TOWN_NPCS, props: TOWN_PROPS, grass: null,
+      signs: [{ x: 1650, y: 1580, lines: ['晨光城 — 契約紋陣廣場', '出城冒險請用廣場東側的傳送陣。'] },
+              { x: 1792, y: 2470, lines: ['晨光城・南郊', '井水清甜，旅人常在此歇腳。'] }],
+      defaultSpawn: { x: 1792, y: 1620 },
+      exits: [],
+      portals: [{ x: 2300, y: 1410, dests: [{ to: 'Field', label: '微風草原', spawn: { x: 1792, y: 580 } }, { to: 'Forest', label: '螢光森林', spawn: { x: 820, y: 1344 } }] }],
+onEnter: () => {
         const ps = playerStats();
         const hurt = S.hp < ps.maxHp || S.mp < ps.maxMp || S.pets.some(p => (p.currentHp === null || p.currentHp === undefined ? petStats(p).maxHp : p.currentHp) < petStats(p).maxHp);
         S.hp = ps.maxHp; S.mp = ps.maxMp;
@@ -1366,60 +1328,74 @@ class TownScene extends WorldScene {
 }
 
 const FIELD_BLOCKERS = [
-  [393, 70, 786, 140], [1403, 70, 778, 140],   // 北側丘陵（中間留出口）
-  [1540, 1130, 480, 400],                       // 東南池塘（東側留走廊通螢光森林）
-  [65, 420, 110, 520], [80, 1050, 150, 480],    // 西側樹叢
-  [1730, 460, 110, 500]                         // 東側樹叢
+  [1792, 36, 3584, 72], [1792, 2652, 3584, 72], [36, 1344, 72, 2688], [3548, 1344, 72, 2688],
+  [2650, 1790, 500, 300]
 ];
 const FIELD_GRASS = [
-  [330, 880, 520, 260], [1060, 470, 560, 260], [620, 1090, 560, 250],
-  [1180, 720, 340, 140], [330, 1240, 460, 150]
+  [600, 700, 700, 480], [1400, 950, 760, 520], [2400, 820, 800, 500],
+  [3150, 1300, 620, 560], [900, 1650, 800, 540], [1900, 1520, 700, 480],
+  [2900, 2320, 620, 420], [600, 2380, 700, 420], [1750, 2280, 700, 450]
 ];
 const FIELD_PROPS = [
-  ['sign', 1010, 330],
-  ['tree', 205, 320], ['tree', 1620, 330], ['tree', 180, 1230],
-  ['pine', 110, 720], ['pine', 1700, 760],
-  ['fence', 752, 175], ['fence', 1042, 175], ['fence', 520, 640], ['fence', 1150, 980],
-  ['flowers', 470, 855], ['flowers', 1120, 520], ['flowers', 700, 1125],
-  ['crate', 860, 1265], ['barrel', 918, 1280]
+  ['pond', 2650, 1950],
+  ['sign', 1980, 640],
+  ['lamp', 1620, 470], ['lamp', 1965, 470], ['lamp', 1792, 1350],
+  ['tree', 250, 300], ['pine', 600, 220], ['tree', 1000, 260], ['pine', 2600, 240], ['tree', 3100, 300],
+  ['pine', 3380, 700], ['tree', 3400, 1500], ['pine', 3350, 2200], ['tree', 3000, 2500], ['pine', 2200, 2520],
+  ['tree', 1200, 2540], ['pine', 500, 2500], ['tree', 220, 2100], ['pine', 200, 1200], ['tree', 250, 700],
+  ['tree', 1150, 1250], ['pine', 2250, 1150], ['tree', 850, 1950], ['pine', 2050, 1950], ['tree', 1500, 480], ['pine', 3200, 900],
+  ['rock', 1050, 720], ['rock', 2500, 1420], ['rock', 700, 2080], ['rock', 2150, 2480],
+  ['flowers', 1300, 660], ['flowers', 2000, 1020], ['flowers', 1100, 2120], ['flowers', 2450, 1680], ['flowers', 1750, 1850],
+  ['fence', 1450, 590], ['fence', 2134, 590]
 ];
 class FieldScene extends WorldScene {
   constructor() {
     super('Field');
     this.cfg = {
-      tex: 'field', isField: true, blockers: FIELD_BLOCKERS, npcs: null, props: FIELD_PROPS, grass: FIELD_GRASS,
-      signs: [{ x: 1010, y: 330, lines: ['微風草原 — 草叢裡有野生的芽苞獸出沒'] }],
-      defaultSpawn: { x: 896, y: 280 },
-      exits: [{ x: 896, y: 105, w: 250, h: 60, to: 'Town', spawn: { x: 900, y: 1240 }, label: '▲ 晨光城', lx: 896, ly: 195 },
-              { x: 1735, y: 820, w: 100, h: 170, to: 'Forest', spawn: { x: 230, y: 880 }, label: '螢光森林 ▶', lx: 1590, ly: 750 }],
-      portals: [{ x: 896, y: 268, dests: [{ to: 'Town', label: '晨光城', spawn: { x: 1232, y: 852 } }, { to: 'Forest', label: '螢光森林', spawn: { x: 896, y: 720 } }] }],
+      tex: null, ground: 'ground-grass', w: 3584, h: 2688, isField: true, blockers: FIELD_BLOCKERS, npcs: null, props: FIELD_PROPS, grass: FIELD_GRASS,
+      signs: [{ x: 1980, y: 640, lines: ['微風草原 — 草叢裡有野生魔寵出沒', '回城或去螢光森林，請用北邊的傳送陣。'] }],
+      defaultSpawn: { x: 1792, y: 600 },
+      exits: [],
+      portals: [{ x: 1792, y: 420, dests: [{ to: 'Town', label: '晨光城', spawn: { x: 2300, y: 1580 } }, { to: 'Forest', label: '螢光森林', spawn: { x: 820, y: 1344 } }] }],
       pool: ENCOUNTER_POOL
     };
   }
 }
 
 const FOREST_BLOCKERS = [
-  [1470, 1150, 560, 330],                                  // 東南螢光池塘
-  [300, 240, 260, 130], [1500, 260, 300, 140]              // 內側樹叢
+  [1792, 36, 3584, 72], [1792, 2652, 3584, 72], [36, 1344, 72, 2688], [3548, 1344, 72, 2688],
+  [2750, 1890, 500, 300]
 ];
 const FOREST_GRASS = [
-  [430, 320, 520, 300], [1010, 470, 540, 320],
-  [470, 1000, 500, 250], [1060, 900, 400, 230]
+  [1300, 820, 700, 460], [2300, 720, 760, 480], [3100, 1120, 640, 520],
+  [1500, 1520, 720, 500], [2500, 1680, 700, 480], [1100, 2180, 760, 480],
+  [2300, 2320, 800, 420], [3200, 2020, 560, 500]
 ];
 const FOREST_PROPS = [
-  ['sign', 330, 905],
-  ['tree', 240, 300], ['pine', 1560, 330], ['tree', 1620, 620], ['pine', 180, 560],
-  ['flowers', 700, 760], ['flowers', 1200, 1080], ['lamp', 800, 620], ['tree', 1240, 240]
+  ['pond', 2750, 2050],
+  ['sign', 920, 1520],
+  ['lamp', 760, 1180], ['lamp', 760, 1520], ['lamp', 1800, 1360], ['lamp', 2600, 1360],
+  ['pine', 300, 300], ['tree', 700, 250], ['pine', 1100, 280], ['tree', 1500, 240], ['pine', 1900, 260],
+  ['tree', 2300, 240], ['pine', 2700, 280], ['tree', 3100, 260], ['pine', 3400, 500], ['tree', 3450, 1000],
+  ['pine', 3400, 1600], ['tree', 3450, 2100], ['pine', 3200, 2500], ['tree', 2700, 2540], ['pine', 2200, 2520],
+  ['tree', 1700, 2540], ['pine', 1200, 2520], ['tree', 700, 2500], ['pine', 280, 2300], ['tree', 220, 1800],
+  ['pine', 240, 1200], ['tree', 260, 700], ['pine', 900, 600], ['tree', 2000, 550], ['pine', 2900, 650],
+  ['tree', 600, 950], ['pine', 3300, 1350], ['tree', 550, 1750], ['pine', 1750, 1050], ['tree', 2650, 1200],
+  ['pine', 1450, 1950], ['tree', 2250, 1950], ['pine', 950, 1350],
+  ['shrooms', 1500, 1020], ['shrooms', 2600, 920], ['shrooms', 1900, 1780], ['shrooms', 2900, 1880],
+  ['shrooms', 1200, 2330], ['shrooms', 3200, 1520], ['shrooms', 820, 720], ['shrooms', 820, 2020],
+  ['rock', 1700, 620], ['rock', 2800, 1420], ['rock', 1000, 1720],
+  ['flowers', 1400, 1220], ['flowers', 2400, 2020]
 ];
 class ForestScene extends WorldScene {
   constructor() {
     super('Forest');
     this.cfg = {
-      tex: 'forest', isField: true, blockers: FOREST_BLOCKERS, npcs: null, props: FOREST_PROPS, grass: FOREST_GRASS,
-      signs: [{ x: 330, y: 905, lines: ['螢光森林 — 螢菇菇與月羽鴞的棲地', '小心螢菇菇的催眠孢子，睡著了可就任人宰割。'] }],
-      defaultSpawn: { x: 230, y: 880 },
-      exits: [{ x: 75, y: 880, w: 110, h: 170, to: 'Field', spawn: { x: 1580, y: 830 }, label: '◀ 微風草原', lx: 215, ly: 795 }],
-      portals: [{ x: 896, y: 660, dests: [{ to: 'Town', label: '晨光城', spawn: { x: 1232, y: 852 } }, { to: 'Field', label: '微風草原', spawn: { x: 896, y: 330 } }] }],
+      tex: null, ground: 'ground-forest', w: 3584, h: 2688, isField: true, blockers: FOREST_BLOCKERS, npcs: null, props: FOREST_PROPS, grass: FOREST_GRASS,
+      signs: [{ x: 920, y: 1520, lines: ['螢光森林 — 螢菇菇與月羽鴞的棲地', '回城請用西邊的傳送陣。'] }],
+      defaultSpawn: { x: 820, y: 1344 },
+      exits: [],
+      portals: [{ x: 620, y: 1344, dests: [{ to: 'Town', label: '晨光城', spawn: { x: 2300, y: 1580 } }, { to: 'Field', label: '微風草原', spawn: { x: 1792, y: 580 } }] }],
       pool: FOREST_POOL
     };
   }
@@ -2163,7 +2139,7 @@ class BattleScene extends Phaser.Scene {
       this.setCmds([{ label: '🏠 回晨光城', fn: () => {
         const ps = playerStats(); S.hp = ps.maxHp; S.mp = ps.maxMp;
         S.pets.forEach(p => { p.currentHp = petStats(p).maxHp; });
-        S.scene = 'Town'; window.__spawn = { x: 900 + PANEL_OX, y: 1000 + PANEL_OY }; saveGame();
+        S.scene = 'Town'; window.__spawn = { x: 1792, y: 1620 }; saveGame();
         this.finishTo('Town');
       } }]);
       return;
