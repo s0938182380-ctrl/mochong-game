@@ -106,7 +106,7 @@ function defaultState(name, job, charKey) {
     name: name, job: job, charKey: charKey,
     level: 1, exp: 0,
     hp: null, mp: null,               // null = 滿
-    gold: 300, orbs: 5, potions: 2, feeds: 0,
+    gold: 300, orbs: 5, potions: 2, feeds: 0, dex: [], seen: {},
     cookLevel: 1, cookExp: 0,
     pets: [], activeUid: null,
     stats: { captures: 0, appraisals: 0, wins: 0 },
@@ -122,6 +122,8 @@ function migrateSave(d) {
   if (typeof d.stats.appraisals !== 'number') d.stats.appraisals = 0;
   if (typeof d.stats.wins !== 'number') d.stats.wins = 0;
   if (typeof d.questIdx !== 'number') d.questIdx = 0;
+  if (!Array.isArray(d.dex)) d.dex = [...new Set((d.pets || []).map(p => p.species))];
+  if (!d.seen || typeof d.seen !== 'object') d.seen = {};
   if (typeof d.muted !== 'boolean') d.muted = false;
   return d;
 }
@@ -667,6 +669,116 @@ $('btn-wipe').addEventListener('click', () => {
   });
 });
 
+// ---------------- 小地圖＋底部功能列（v3） ----------------
+function openStatus() {
+  const ps = playerStats();
+  openPanel('📊 冒險者狀態', `
+    <p><b>${S.name}</b>・${JOBS[S.job].icon} ${JOBS[S.job].name}　Lv.${S.level}（經驗 ${S.exp}/${S.level * 50}）</p>
+    <p>❤️ HP ${S.hp === null ? ps.maxHp : S.hp}/${ps.maxHp}　🔷 MP ${S.mp === null ? ps.maxMp : S.mp}/${ps.maxMp}</p>
+    <p>🗡️ 攻擊 ${ps.atk}　🛡️ 防禦 ${ps.def}　💨 速度 ${ps.spd}</p>
+    <p>💰 金幣 ${S.gold}　🔮 契約珠 ×${S.orbs}　🧪 藥水 ×${S.potions}　🍖 飼料 ×${S.feeds}</p>
+    <p>🍳 料理熟練度 Lv.${S.cookLevel}（${S.cookExp}/100）</p>
+    <p>🏆 戰績：勝利 ${S.stats.wins} 場・捕捉 ${S.stats.captures} 隻・鑑定 ${S.stats.appraisals} 次</p>`);
+}
+function openSkillPanel() {
+  const job = JOBS[S.job];
+  const pet = activePet();
+  openPanel('✨ 技能', `
+    <p>${job.icon} <b>${job.skill}</b>（職業技能・耗 MP ${job.skillCost}）：${job.skillDesc}</p>
+    ${pet ? `<p>🐾 出戰寵 ${SPECIES[pet.species].name}：<b>${SPECIES[pet.species].skill.name}</b>（威力 ×${SPECIES[pet.species].skill.mul}${SPECIES[pet.species].skill.shell ? '，並披上硬殼' : ''}）</p>`
+          : '<p>🐾 目前沒有出戰寵。</p>'}
+    <p style="color:#8a6d3b">技能在戰鬥中從指令列施放；寵物技能不耗 MP。</p>`);
+}
+function openItems() {
+  const ps = playerStats();
+  const curHp = S.hp === null ? ps.maxHp : S.hp;
+  openPanel('🎒 物品', `
+    <p>🔮 <b>契約珠</b> ×${S.orbs}：捕捉野生魔寵的法器，在商店補給。</p>
+    <p>🧪 <b>補血藥水</b> ×${S.potions}：回復 45% HP（目前 HP ${curHp}/${ps.maxHp}）</p>
+    <div class="row"><button class="btn" id="use-potion" ${S.potions <= 0 || curHp >= ps.maxHp ? 'disabled' : ''}>🧪 使用藥水</button></div>
+    <p>🍖 <b>寵物飼料</b> ×${S.feeds}：找料理師製作，在料理介面餵寵物提升忠誠。</p>
+    <p>💰 金幣：${S.gold}</p>`);
+  const btn = $('use-potion');
+  if (btn) btn.addEventListener('click', () => {
+    if (S.potions <= 0) return;
+    S.potions--;
+    const heal = Math.round(ps.maxHp * 0.45);
+    S.hp = Math.min(ps.maxHp, curHp + heal);
+    saveGame(); AU.play('heal'); toast(`回復 ${heal} 點 HP！`);
+    openItems();
+  });
+}
+function openDex() {
+  const cards = Object.keys(SPECIES).map(k => {
+    const sp = SPECIES[k];
+    const caught = S.dex.includes(k), seen = !!S.seen[k];
+    if (caught) return `<div class="dex-card">
+      <img src="assets/${sp.tex}.png" alt="${sp.name}">
+      <div><b>${sp.name}</b>（${sp.element}・${sp.role}）<br>✨ 技能：${sp.skill.name}<br>🔮 基礎捕捉率 ${Math.round(sp.baseCapture * 100)}%<br><span style="color:#8a6d3b">${sp.useText}</span></div></div>`;
+    if (seen) return `<div class="dex-card">
+      <img src="assets/${sp.tex}.png" class="silhouette" alt="剪影">
+      <div><b>${sp.name}</b><br>👀 已遭遇・尚未捕捉<br><span style="color:#8a6d3b">把牠打殘一點，再丟契約珠試試！</span></div></div>`;
+    return `<div class="dex-card">
+      <img src="assets/${sp.tex}.png" class="silhouette" alt="剪影">
+      <div><b>？？？</b><br>尚未遭遇的魔寵<br><span style="color:#8a6d3b">去微風草原多走走吧。</span></div></div>`;
+  }).join('');
+  openPanel(`📖 魔寵圖鑑（${S.dex.length}/${Object.keys(SPECIES).length}）`, cards);
+}
+function openSystemPanel() {
+  openPanel('⚙️ 系統', `
+    <div class="row">
+      <button class="btn" id="sys-help">？ 冒險說明</button>
+      <button class="btn" id="sys-mute">${S.muted ? '🔇 音效：關' : '🔊 音效：開'}</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="sys-wipe" style="background:linear-gradient(180deg,#d84f3d,#c0392b);border-color:#7c241a;box-shadow:0 3px 0 #7c241a">⚠️ 重置存檔</button>
+    </div>
+    <p style="color:#8a6d3b">《魔寵大陸》封測版・進度自動保存在這台裝置。</p>`);
+  $('sys-help').addEventListener('click', () => $('btn-help').click());
+  $('sys-mute').addEventListener('click', () => { $('btn-mute').click(); openSystemPanel(); });
+  $('sys-wipe').addEventListener('click', () => $('btn-wipe').click());
+}
+document.querySelectorAll('#funcbar button').forEach(b => b.addEventListener('click', () => {
+  if (!S) return;
+  const f = b.dataset.fn;
+  if (f === 'status') openStatus();
+  else if (f === 'skill') openSkillPanel();
+  else if (f === 'items') openItems();
+  else if (f === 'pet') $('btn-box').click();
+  else if (f === 'dex') openDex();
+  else if (f === 'system') openSystemPanel();
+}));
+setInterval(() => {
+  const show = !!window.__inWorld && !!S;
+  const mm = $('minimap'), fb = $('funcbar');
+  if (mm) mm.style.display = show ? 'block' : 'none';
+  if (fb) fb.style.display = show ? 'flex' : 'none';
+  if (!show || !window.__minimap) return;
+  const d = window.__minimap, cv = $('mm-canvas');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height, sc = Math.min(W / d.w, H / d.h);
+  const ox = (W - d.w * sc) / 2, oy = (H - d.h * sc) / 2;
+  ctx.fillStyle = '#e9dcba'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(109,76,47,.35)'; ctx.lineWidth = 1;
+  for (let gx = 0; gx <= 6; gx++) { ctx.beginPath(); ctx.moveTo(ox + d.w * sc * gx / 6, oy); ctx.lineTo(ox + d.w * sc * gx / 6, oy + d.h * sc); ctx.stroke(); }
+  for (let gy = 0; gy <= 6; gy++) { ctx.beginPath(); ctx.moveTo(ox, oy + d.h * sc * gy / 6); ctx.lineTo(ox + d.w * sc, oy + d.h * sc * gy / 6); ctx.stroke(); }
+  d.markers.forEach(m => {
+    ctx.fillStyle = m.c;
+    ctx.beginPath(); ctx.arc(ox + m.x * sc, oy + m.y * sc, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,40,10,.6)'; ctx.stroke();
+  });
+  const px = ox + d.x * sc, py = oy + d.y * sc;
+  const pulse = 4.4 + Math.sin(Date.now() / 280) * 1.1;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(px, py, pulse, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#6d4c2f'; ctx.font = 'bold 10px sans-serif';
+  ctx.fillText('北', W / 2 - 5, 11); ctx.fillText('南', W / 2 - 5, H - 3);
+  ctx.fillText('西', 2, H / 2 + 3); ctx.fillText('東', W - 13, H / 2 + 3);
+  $('mm-label').textContent = `${d.name}（${Math.round(d.x)}, ${Math.round(d.y)}）`;
+}, 200);
+
 // ============================================================
 //  Phaser 場景
 // ============================================================
@@ -783,6 +895,12 @@ class WorldScene extends Phaser.Scene {
     this.facing = 'down';
     window.__inWorld = true;
     window.__worldScene = this;
+    window.__minimap = { name: cfg.name, w: cfg.w, h: cfg.h, x: 0, y: 0,
+      markers: [
+        ...(cfg.npcs || []).map(n => ({ x: n.x, y: n.y, c: '#f0b429' })),
+        ...(cfg.portals || []).map(p => ({ x: p.x, y: p.y, c: '#4fc3f7' })),
+        ...(cfg.exits || []).map(e => ({ x: e.x, y: e.y, c: '#81c784' }))
+      ] };
     AU.startBgm();
     this.add.image(0, 0, cfg.tex).setOrigin(0, 0).setDepth(0);
     this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
@@ -835,6 +953,13 @@ class WorldScene extends Phaser.Scene {
       f.setDepth(sp.y + 20);
       this.follower = f;
       this.folPos = { x: f.x, y: f.y };
+    }
+
+    // 主城廣場：契約紋陣（巨型法陣地磚，緩慢旋轉）
+    if (this.scene.key === 'Town') {
+      const pr = this.add.image(896, 735, 'tex-portal').setDepth(1).setAlpha(0.15);
+      pr.setDisplaySize(620, 620);
+      this.tweens.add({ targets: pr, rotation: Math.PI * 2, duration: 120000, repeat: -1 });
     }
 
     // NPC（專屬圖 + 待機呼吸/浮動）與告示牌 → 可互動清單
@@ -954,6 +1079,7 @@ class WorldScene extends Phaser.Scene {
     }
 
     // 互動偵測（NPC / 告示牌）
+    if (window.__minimap) { window.__minimap.x = this.player.x; window.__minimap.y = this.player.y; }
     let near = null;
     for (const it of this.interactables) {
       if (Phaser.Math.Distance.Between(this.player.x, this.player.y, it.x, it.y) < (it.radius || 100)) { near = it; break; }
@@ -1144,7 +1270,7 @@ class BattleScene extends Phaser.Scene {
       const r = this.add.image(x, y, 'fx-ring').setDepth(1).setTint(tint).setAlpha(0.5);
       r.setDisplaySize(w, w * 0.36);
     };
-    this.enemies.forEach(e => ring(e.spr.x, e.spr.y + 94, 180, 0xffab7a));
+    this.enemies.forEach(e => ring(e.spr.x, e.spr.y + 94, 268, 0xffab7a));
     ring(this.heroSpr.x, this.heroSpr.y + 98, 165, 0x8fd8ff);
     if (this.petU) ring(this.petSpr.x, this.petSpr.y + 74, 145, 0x8fd8ff);
 
@@ -1164,6 +1290,8 @@ class BattleScene extends Phaser.Scene {
       $('joystick').style.display = 'block'; window.__battle = null;
     });
 
+    this.enemies.forEach(e => { S.seen[e.species] = true; });
+    saveGame();
     const names = this.enemies.map(e => `${e.name}（Lv.${e.level}）`).join('、');
     this.log(`🌿 野生的 ${names} 出現了！`);
     this.time.delayedCall(500, () => this.playerCmdPhase());
@@ -1722,6 +1850,7 @@ class BattleScene extends Phaser.Scene {
     pet.currentHp = Math.max(1, Math.round(st.maxHp * (E.hp / E.maxHp)));
     S.pets.push(pet);
     S.stats.captures++;
+    if (!S.dex.includes(key)) S.dex.push(key);
     if (!S.activeUid) { S.activeUid = pet.uid; toast('第一隻夥伴加入，自動設為出戰寵！'); }
     S.exp += 5;
     E.gone = true; E.label.setText('');
