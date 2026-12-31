@@ -1132,9 +1132,6 @@ class BattleScene extends Phaser.Scene {
     this.enemyLabel = this.add.text(600, 118, '', { fontSize: '17px', color: '#fff', stroke: '#000', strokeThickness: 3 }).setDepth(21);
     if (!this.petU) this.petLabel.setVisible(false);
     this.drawBars();
-    // [FX-TEST] 常駐金色標記（敵人頭頂，整場不消失）：區分「沒渲染」與「時機錯過」
-    const fxm = this.add.image(715, 168, 'fx-dot').setDepth(45).setTint(0xffd54f).setScale(2.4);
-    this.tweens.add({ targets: fxm, alpha: 0.45, duration: 520, yoyo: true, repeat: -1 });
 
     // DOM 戰鬥 UI
     $('battle-ui').style.display = 'block';
@@ -1280,8 +1277,11 @@ class BattleScene extends Phaser.Scene {
   fxGlow(x, y, tint, scale, dur) { // 一團發光：膨脹後淡出（加色混合）
     const s = this.add.image(x, y, 'fx-glow').setDepth(33).setTint(tint)
       .setAlpha(0.85).setScale(scale * 0.4);
-    this.tweens.add({ targets: s, scaleX: scale, scaleY: scale, alpha: 0,
-      duration: this.bd(dur || 640), ease: 'Cubic.easeOut', onComplete: () => s.destroy() });
+    const D = dur || 640;
+    this.tweens.add({ targets: s, scaleX: scale, scaleY: scale,
+      duration: this.bd(D), ease: 'Cubic.easeOut' });
+    this.tweens.add({ targets: s, alpha: 0, delay: this.bd(D * 0.45), duration: this.bd(D * 0.55),
+      ease: 'Quad.easeIn', onComplete: () => s.destroy() });
     return s;
   }
   fxBurst(x, y, tint, n, speed) { // 粒子爆發（加色發光）
@@ -1299,20 +1299,21 @@ class BattleScene extends Phaser.Scene {
     const base = big ? 2.5 : 1.35;
     s.setScale(base * 0.4); if (flip) s.setFlipX(true);
     s.setRotation(flip ? 0.6 : -0.6);
-    this.tweens.add({ targets: s, scaleX: base, scaleY: base, alpha: 0,
-      rotation: s.rotation + (flip ? -0.9 : 0.9), duration: this.bd(big ? 1100 : 800),
-      ease: 'Cubic.easeOut', onComplete: () => s.destroy() });
-    // [FX-TEST] 常駐斬弧副本（整場不消失）
-    const pc = this.add.image(x, y, 'fx-slash').setDepth(35).setTint(tint).setAlpha(0.9)
-      .setScale(base).setRotation(flip ? 0.4 : -0.4);
-    if (flip) pc.setFlipX(true);
+    const total = big ? 980 : 720, hold = big ? 560 : 400;
+    this.tweens.add({ targets: s, scaleX: base, scaleY: base,
+      rotation: s.rotation + (flip ? -0.9 : 0.9), duration: this.bd(total),
+      ease: 'Cubic.easeOut' });
+    this.tweens.add({ targets: s, alpha: 0, delay: this.bd(hold), duration: this.bd(total - hold),
+      ease: 'Quad.easeIn', onComplete: () => s.destroy() });
   }
   fxShockwave(x, y, tint) { // 地面衝擊波環
     const c = this.add.image(x, y, 'fx-ring').setDepth(34).setTint(tint).setAlpha(0.95)
       .setScale(0.5);
     c.setScale(0.5, 0.22);
-    this.tweens.add({ targets: c, scaleX: 4.6, scaleY: 2.0, alpha: 0, duration: this.bd(520),
-      ease: 'Cubic.easeOut', onComplete: () => c.destroy() });
+    this.tweens.add({ targets: c, scaleX: 4.6, scaleY: 2.0, duration: this.bd(560),
+      ease: 'Cubic.easeOut' });
+    this.tweens.add({ targets: c, alpha: 0, delay: this.bd(210), duration: this.bd(350),
+      ease: 'Quad.easeIn', onComplete: () => c.destroy() });
   }
   fxProjectile(x1, y1, x2, y2, tex, tint, o, onHit) { // 投射物＋發光拖尾
     o = o || {};
@@ -1339,14 +1340,14 @@ class BattleScene extends Phaser.Scene {
       onComplete: () => { if (trail) trail.remove(false); if (glow) glow.destroy(); p.destroy(); if (onHit) onHit(); } });
   }
   fxShield(spr) { // 防禦光罩：光暈＋雙環脈衝
-    // [FX-TEST] 常駐光環（整場不消失）
-    this.add.image(spr.x, spr.y - 12, 'fx-ring').setDepth(34).setTint(0x7fd4ff).setAlpha(0.85).setScale(1.25);
-    this.fxGlow(spr.x, spr.y - 20, 0x7fd4ff, 2.2, 950);
+    this.fxGlow(spr.x, spr.y - 20, 0x7fd4ff, 2.2, 1100);
     for (let i = 0; i < 2; i++) {
       const c = this.add.image(spr.x, spr.y - 12, 'fx-ring').setDepth(34).setTint(0x7fd4ff)
         .setAlpha(0.95).setScale(0.6);
-      this.tweens.add({ targets: c, scaleX: 3.2, scaleY: 3.2, alpha: 0, duration: this.bd(1700),
-        delay: this.bd(i * 210), ease: 'Cubic.easeOut', onComplete: () => c.destroy() });
+      this.tweens.add({ targets: c, scaleX: 2.9, scaleY: 2.9, duration: this.bd(1350),
+        delay: this.bd(i * 210), ease: 'Cubic.easeOut' });
+      this.tweens.add({ targets: c, alpha: 0, delay: this.bd(800 + i * 210), duration: this.bd(550),
+        ease: 'Quad.easeIn', onComplete: () => c.destroy() });
     }
   }
   fxZzz(spr) {
