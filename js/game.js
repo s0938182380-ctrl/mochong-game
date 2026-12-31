@@ -57,11 +57,27 @@ const SPECIES = {
     baseCapture: 0.22, sellBase: 70, skill: { name: '硬殼衝撞', mul: 1.25, shell: true },
     growth: { vit: [9, 13], pow: [6, 10], mag: [1, 4], agi: [2, 5], def: [10, 14] },
     personalities: ['慢條斯理，但認定的事十頭牛也拉不回', '喜歡把殼曬得亮晶晶的', '看起來硬派，私底下最愛吃甜樹汁', '睡覺時會把自己埋進土裡，只露出一截觸角']
+  },
+  shroom: {
+    name: '螢菇菇', tex: 'pet-shroom', tint: null, element: '幻光系',
+    role: '控制型', useText: '紫色傘蓋會灑出發光的催眠孢子，讓敵人不知不覺沉進夢鄉。',
+    baseCapture: 0.35, sellBase: 60, skill: { name: '催眠孢子', mul: 1.1, status: 'sleep', chance: 0.4 },
+    growth: { vit: [5, 9], pow: [3, 6], mag: [8, 13], agi: [4, 8], def: [4, 7] },
+    personalities: ['一開心傘蓋就冒出小光點', '喜歡下雨天，覺得全世界都在幫他洗澡', '睡覺會說夢話，內容全是點心', '膽子小，卻總想當第一個探路的']
+  },
+  owl: {
+    name: '月羽鴞', tex: 'pet-owl', tint: null, element: '暗夜系',
+    role: '爆發型', useText: '額頭的金色月紋是夜的印記，月影夜襲出手又快又重，但身板單薄。',
+    baseCapture: 0.20, sellBase: 85, skill: { name: '月影夜襲', mul: 1.55 },
+    growth: { vit: [4, 7], pow: [8, 13], mag: [6, 10], agi: [7, 11], def: [3, 6] },
+    personalities: ['白天一臉沒睡飽，晚上精神比誰都好', '自認是森林的守夜人，巡邏超認真', '喜歡月亮，滿月那天特別亢奮', '看起來高冷，其實超怕自己被忘記']
   }
 };
 const STAT_NAMES = { vit: '體質', pow: '力量', mag: '魔力', agi: '敏捷', def: '防禦' };
 // 草原遇敵權重（芽苞獸 45% / 岩背獸 25% / 風絨鳥 20% / 琥珀甲蟲 10%）
 const ENCOUNTER_POOL = [['sprout', 45], ['rock', 25], ['bird', 20], ['beetle', 10]];
+// 螢光森林遇敵權重（螢菇菇 40% / 芽苞獸 22% / 風絨鳥 20% / 月羽鴞 18%）
+const FOREST_POOL = [['shroom', 40], ['sprout', 22], ['bird', 20], ['owl', 18]];
 const WILD_GROWTH = {
   sprout: { vit: 6, pow: 5, mag: 6, agi: 9, def: 4 },
   rock:   { vit: 10, pow: 8, mag: 3, agi: 4, def: 10 },
@@ -188,10 +204,11 @@ function captureRate(speciesKey, hpRatio, status) {
   if (status === 'sleep' || status === 'paralyze') r += 0.15;
   return Math.max(0.05, Math.min(0.95, r));
 }
-function pickSpecies() {
-  let total = 0; for (const [, w] of ENCOUNTER_POOL) total += w;
+function pickSpecies(pool) {
+  const P = pool || ENCOUNTER_POOL;
+  let total = 0; for (const [, w] of P) total += w;
   let r = Math.random() * total;
-  for (const [k, w] of ENCOUNTER_POOL) { r -= w; if (r <= 0) return k; }
+  for (const [k, w] of P) { r -= w; if (r <= 0) return k; }
   return 'sprout';
 }
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -734,6 +751,37 @@ $('btn-wipe').addEventListener('click', () => {
   });
 });
 
+// ---------------- 世界地圖（v4） ----------------
+function openWorldMap() {
+  const cur = S.scene || 'Town';
+  const pin = (x, y, key, name) => cur === key
+    ? `<span class="wpin cur" style="left:${x}%;top:${y}%">📍 ${name}（你在這裡）</span>`
+    : `<button class="wpin" data-go="${key}" style="left:${x}%;top:${y}%">📍 ${name}</button>`;
+  const lock = (x, y, name) => `<span class="wpin lock" style="left:${x}%;top:${y}%">🔒 ${name}</span>`;
+  openPanel('🗺️ 塞爾蘭王國全圖', `
+    <div class="wmap">
+      <img src="assets/worldmap.webp" alt="塞爾蘭王國全圖">
+      ${pin(47, 30, 'Town', '晨光城')}
+      ${pin(60, 70, 'Field', '微風草原')}
+      ${pin(79, 39, 'Forest', '螢光森林')}
+      ${lock(52, 11, '北境雪山')}
+      ${lock(15, 40, '西漠')}
+      ${lock(25, 74, '南灣海港')}
+    </div>
+    <p>點已開放的地點，可借契約紋陣的力量直接前往。北境雪山、西漠與南灣海港尚未開放。</p>`);
+  $('panel-body').querySelectorAll('button[data-go]').forEach(b =>
+    b.addEventListener('click', () => travelTo(b.dataset.go)));
+}
+function travelTo(key) {
+  const spawns = { Town: { x: 1232, y: 852 }, Field: { x: 896, y: 330 }, Forest: { x: 896, y: 720 } };
+  const sc = window.__worldScene;
+  if (!sc || !spawns[key]) return;
+  closePanel();
+  S.scene = key; window.__spawn = spawns[key]; saveGame();
+  AU.play('warp');
+  sc.scene.start(key);
+}
+
 // ---------------- 小地圖＋底部功能列（v3） ----------------
 function openStatus() {
   const ps = playerStats();
@@ -811,6 +859,7 @@ document.querySelectorAll('#funcbar button').forEach(b => b.addEventListener('cl
   else if (f === 'items') openItems();
   else if (f === 'pet') $('btn-box').click();
   else if (f === 'dex') openDex();
+  else if (f === 'map') openWorldMap();
   else if (f === 'system') openSystemPanel();
 }));
 setInterval(() => {
@@ -878,6 +927,7 @@ class BootScene extends Phaser.Scene {
     this.load.on('progress', v => t.setText('載入中…… ' + Math.round(v * 100) + '%'));
     this.load.image('town', 'assets/town.webp');
     this.load.image('field', 'assets/field.webp');
+    this.load.image('forest', 'assets/forest.webp');
     this.load.image('battle-bg', 'assets/battle-bg.webp');
     // 6 名角色的角色表（4×4、每幀 400×400）
     for (const k of Object.keys(CHARACTERS))
@@ -894,6 +944,8 @@ class BootScene extends Phaser.Scene {
     this.load.image('pet-rock', 'assets/pet-rock.png');
     this.load.image('pet-bird', 'assets/pet-bird.png');
     this.load.image('pet-beetle', 'assets/pet-beetle.png');
+    this.load.image('pet-shroom', 'assets/pet-shroom.png');
+    this.load.image('pet-owl', 'assets/pet-owl.png');
   }
   create() {
     makeOrbTextures(this);
@@ -947,7 +999,7 @@ class BootScene extends Phaser.Scene {
       }
     }
     window.__bootScene = this;
-    if (S) this.scene.start(S.scene === 'Field' ? 'Field' : 'Town');
+    if (S) this.scene.start((S.scene === 'Field' || S.scene === 'Forest') ? S.scene : 'Town');
     else { uiOpen = true; $('overlay-create').classList.remove('hidden'); }
   }
 }
@@ -978,7 +1030,7 @@ class WorldScene extends Phaser.Scene {
     this.facing = 'down';
     window.__inWorld = true;
     window.__worldScene = this;
-    window.__minimap = { name: this.scene.key === 'Town' ? '晨光城' : '微風草原', w: WORLD_W, h: WORLD_H, x: 0, y: 0,
+    window.__minimap = { name: ({ Town: '晨光城', Field: '微風草原', Forest: '螢光森林' })[this.scene.key] || '', w: WORLD_W, h: WORLD_H, x: 0, y: 0,
       markers: [
         ...(cfg.npcs || []).map(n => ({ x: n.x, y: n.y, c: '#f0b429' })),
         ...(cfg.portals || []).map(p => ({ x: p.x, y: p.y, c: '#4fc3f7' })),
@@ -1188,10 +1240,10 @@ class WorldScene extends Phaser.Scene {
           this.encAcc = 0; this.encNext = rand(150, 280);
           this.transitioning = true;
           window.__spawn = { x: this.player.x, y: this.player.y };
-          S.scene = 'Field'; saveGame();
+          S.scene = this.scene.key; saveGame();
           this.cameras.main.flash(180, 255, 255, 255);
           this.time.delayedCall(200, () => {
-            this.scene.start('Battle', { returnScene: 'Field' });
+            this.scene.start('Battle', { returnScene: this.scene.key, pool: this.cfg.pool });
           });
         }
       }
@@ -1245,7 +1297,7 @@ class TownScene extends WorldScene {
       signs: [{ x: 782, y: 1262, lines: ['晨光城 — 往南是微風草原'] }],
       defaultSpawn: { x: 896, y: 980 },
       exits: [{ x: 900, y: 1322, w: 230, h: 48, to: 'Field', spawn: { x: 896, y: 280 }, label: '▼ 晨光草原', lx: 900, ly: 1272 }],
-      portals: [{ x: 1232, y: 762, dests: [{ to: 'Field', label: '微風草原', spawn: { x: 896, y: 330 } }] }],
+      portals: [{ x: 1232, y: 762, dests: [{ to: 'Field', label: '微風草原', spawn: { x: 896, y: 330 } }, { to: 'Forest', label: '螢光森林', spawn: { x: 896, y: 720 } }] }],
       onEnter: () => {
         const ps = playerStats();
         const hurt = S.hp < ps.maxHp || S.mp < ps.maxMp || S.pets.some(p => (p.currentHp === null || p.currentHp === undefined ? petStats(p).maxHp : p.currentHp) < petStats(p).maxHp);
@@ -1260,9 +1312,9 @@ class TownScene extends WorldScene {
 
 const FIELD_BLOCKERS = [
   [393, 70, 786, 140], [1403, 70, 778, 140],   // 北側丘陵（中間留出口）
-  [1490, 1090, 600, 500],                       // 東南池塘
+  [1540, 1130, 480, 400],                       // 東南池塘（東側留走廊通螢光森林）
   [65, 420, 110, 520], [80, 1050, 150, 480],    // 西側樹叢
-  [1730, 520, 110, 620]                         // 東側樹叢
+  [1730, 460, 110, 500]                         // 東側樹叢
 ];
 const FIELD_GRASS = [
   [330, 880, 520, 260], [1060, 470, 560, 260], [620, 1090, 560, 250],
@@ -1283,8 +1335,40 @@ class FieldScene extends WorldScene {
       tex: 'field', isField: true, blockers: FIELD_BLOCKERS, npcs: null, props: FIELD_PROPS, grass: FIELD_GRASS,
       signs: [{ x: 1010, y: 330, lines: ['微風草原 — 草叢裡有野生的芽苞獸出沒'] }],
       defaultSpawn: { x: 896, y: 280 },
-      exits: [{ x: 896, y: 105, w: 250, h: 60, to: 'Town', spawn: { x: 900, y: 1240 }, label: '▲ 晨光城', lx: 896, ly: 195 }],
-      portals: [{ x: 896, y: 268, dests: [{ to: 'Town', label: '晨光城', spawn: { x: 1232, y: 852 } }] }]
+      exits: [{ x: 896, y: 105, w: 250, h: 60, to: 'Town', spawn: { x: 900, y: 1240 }, label: '▲ 晨光城', lx: 896, ly: 195 },
+              { x: 1735, y: 820, w: 100, h: 170, to: 'Forest', spawn: { x: 230, y: 880 }, label: '螢光森林 ▶', lx: 1590, ly: 750 }],
+      portals: [{ x: 896, y: 268, dests: [{ to: 'Town', label: '晨光城', spawn: { x: 1232, y: 852 } }, { to: 'Forest', label: '螢光森林', spawn: { x: 896, y: 720 } }] }],
+      pool: ENCOUNTER_POOL
+    };
+  }
+}
+
+const FOREST_BLOCKERS = [
+  [896, 55, 1792, 110], [896, 1289, 1792, 110],           // 北側、南側密林
+  [1737, 672, 110, 1344],                                  // 東側密林
+  [55, 330, 110, 660], [55, 1150, 110, 390],               // 西側密林（中段留小徑）
+  [1470, 1150, 560, 330],                                  // 東南螢光池塘
+  [300, 240, 260, 130], [1500, 260, 300, 140]              // 內側樹叢
+];
+const FOREST_GRASS = [
+  [430, 320, 520, 300], [1010, 470, 540, 320],
+  [470, 1000, 500, 250], [1060, 900, 400, 230]
+];
+const FOREST_PROPS = [
+  ['sign', 330, 905],
+  ['tree', 240, 300], ['pine', 1560, 330], ['tree', 1620, 620], ['pine', 180, 560],
+  ['flowers', 700, 760], ['flowers', 1200, 1080], ['lamp', 800, 620], ['tree', 1240, 240]
+];
+class ForestScene extends WorldScene {
+  constructor() {
+    super('Forest');
+    this.cfg = {
+      tex: 'forest', isField: true, blockers: FOREST_BLOCKERS, npcs: null, props: FOREST_PROPS, grass: FOREST_GRASS,
+      signs: [{ x: 330, y: 905, lines: ['螢光森林 — 螢菇菇與月羽鴞的棲地', '小心螢菇菇的催眠孢子，睡著了可就任人宰割。'] }],
+      defaultSpawn: { x: 230, y: 880 },
+      exits: [{ x: 75, y: 880, w: 110, h: 170, to: 'Field', spawn: { x: 1580, y: 830 }, label: '◀ 微風草原', lx: 215, ly: 795 }],
+      portals: [{ x: 896, y: 660, dests: [{ to: 'Town', label: '晨光城', spawn: { x: 1232, y: 852 } }, { to: 'Field', label: '微風草原', spawn: { x: 896, y: 330 } }] }],
+      pool: FOREST_POOL
     };
   }
 }
@@ -1298,6 +1382,7 @@ class BattleScene extends Phaser.Scene {
   firstAlive() { return this.aliveEnemies()[0] || null; }
   create(data) {
     this.returnScene = (data && data.returnScene) || 'Field';
+    this.pool = (data && data.pool) || ENCOUNTER_POOL;
     this.speedMul = 1; this.over = false; this.busy = false;
     this.loot = { gold: 0, exp: 0 }; this.pickMarkers = [];
     window.__battle = this;
@@ -1335,7 +1420,7 @@ class BattleScene extends Phaser.Scene {
     const SLOTS = [{ x: 225, y: 200 }, { x: 355, y: 268 }, { x: 485, y: 336 }];
     this.enemies = [];
     for (let i = 0; i < count; i++) {
-      const speciesKey = pickSpecies();
+      const speciesKey = pickSpecies(this.pool);
       const eLv = Math.max(1, S.level + randi(-1, 2));
       const eStats = petStats({ growth: WILD_GROWTH[speciesKey], level: eLv });
       const spr = this.add.image(SLOTS[i].x, SLOTS[i].y, SPECIES[speciesKey].tex);
@@ -1696,6 +1781,28 @@ class BattleScene extends Phaser.Scene {
           onComplete: () => { aura.destroy(); this.fxShockwave(tx - dir * 16, tgt.y + 26, 0xffb74d);
             this.fxBurst(tx - dir * 20, ty + 26, 0xd7ccc8, 12, 200); impact(); } });
         break; }
+      case 'spore': { // 催眠孢子：紫青光孢漂向敵人→柔光爆開
+        for (let i = 0; i < 10; i++) {
+          this.time.delayedCall(this.bd(i * 45), () =>
+            this.fxProjectile(atk.x + dir * 26, atk.y - 76 + rand(-18, 18), tx + rand(-30, 30), ty + rand(-22, 22),
+              'fx-glow', i % 2 ? 0x7be3ff : 0xc39bd3, { arc: 36, dur: 520, scale: rand(0.4, 0.7), glow: true }, null));
+        }
+        this.time.delayedCall(this.bd(640), () => {
+          this.fxGlow(tx, ty, 0x9be7ff, 2.4, 560);
+          this.fxBurst(tx, ty, 0xc39bd3, 12, 150);
+          impact();
+        });
+        break; }
+      case 'night': { // 月影夜襲：深藍月弧斬＋金色月光
+        this.fxChargeUp(atk, 0x8fa8ff);
+        this.time.delayedCall(this.bd(300), () => {
+          this.tweens.add({ targets: atk, x: atk.x + dir * 52, duration: this.bd(95), yoyo: true });
+          this.fxSlash(tx, ty, 0x5f74d6, true, dir < 0);
+          this.fxGlow(tx, ty - 26, 0xffd54f, 1.7, 430);
+          this.fxBurst(tx, ty, 0x8fa8ff, 14, 300);
+          impact();
+        });
+        break; }
       case 'slash': // 普攻：白金斬弧
         this.lunge(atk, dir, () => { this.fxSlash(tx, ty, 0xfff3c4, false, dir < 0); impact(); });
         break;
@@ -1760,7 +1867,7 @@ class BattleScene extends Phaser.Scene {
         return;
       }
       const mul = isSkill ? Math.max(1.3, eSkill.mul) : 1.0;
-      const eKind = !isSkill ? 'bite' : (E.species === 'sprout' ? 'seeds' : E.species === 'rock' ? 'rock' : E.species === 'bird' ? 'wind' : 'charge');
+      const eKind = !isSkill ? 'bite' : (E.species === 'sprout' ? 'seeds' : E.species === 'rock' ? 'rock' : E.species === 'bird' ? 'wind' : E.species === 'shroom' ? 'spore' : E.species === 'owl' ? 'night' : 'charge');
       this.strikeFx(eKind, E.spr, tSpr, () => {
         const dmg = this.dealDamage(T, E.atk, mul);
         this.flashHit(tSpr, null);
@@ -1778,13 +1885,18 @@ class BattleScene extends Phaser.Scene {
       const sk = SPECIES[PU.ref.species].skill;
       const mul = a.cmd.type === 'skill' ? sk.mul : 1.0;
       if (a.cmd.type === 'skill' && sk.shell) PU.shellTurns = 2;
-      const pKind = a.cmd.type !== 'skill' ? 'slash' : (PU.ref.species === 'sprout' ? 'seeds' : PU.ref.species === 'rock' ? 'rock' : PU.ref.species === 'bird' ? 'wind' : 'charge');
+      const pKind = a.cmd.type !== 'skill' ? 'slash' : (PU.ref.species === 'sprout' ? 'seeds' : PU.ref.species === 'rock' ? 'rock' : PU.ref.species === 'bird' ? 'wind' : PU.ref.species === 'shroom' ? 'spore' : PU.ref.species === 'owl' ? 'night' : 'charge');
       this.strikeFx(pKind, this.petSpr, T.spr, () => {
         const dmg = this.dealDamage(T, PU.atk, mul);
         this.flashHit(T.spr, T.species);
         this.dmgText(T.spr.x, T.spr.y - 160, '-' + dmg);
         this.log(`${PU.name} ${a.cmd.type === 'skill' ? '使出「' + sk.name + '」' + (sk.shell ? '，同時披上硬殼' : '') : '攻擊'} ${T.name}，造成 ${dmg} 點傷害！`);
         if (a.cmd.type === 'skill' && sk.shell) this.fxShield(this.petSpr);
+        if (a.cmd.type === 'skill' && sk.status && T.hp > 0 && !T.gone && Math.random() < (sk.chance || 0.4)) {
+          T.status = sk.status; T.statusTurns = 2;
+          this.log(`💤 ${T.name} 吸入催眠孢子，沉沉睡去！`);
+          this.drawBars();
+        }
         this.onEnemyHurt(T); pause(620);
       });
       return;
@@ -2032,5 +2144,5 @@ new Phaser.Game({
   backgroundColor: '#1a2b1e',
   physics: { default: 'arcade', arcade: { gravity: { y: 0 }, debug: false } },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, TownScene, FieldScene, BattleScene]
+  scene: [BootScene, TownScene, FieldScene, ForestScene, BattleScene]
 });
