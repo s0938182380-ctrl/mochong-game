@@ -248,6 +248,7 @@ const AU = {
       case 'quest':    this.tone(784, 0, 0.14, 'triangle', 0.12); this.tone(1175, 0.12, 0.26, 'triangle', 0.12); break;
       case 'coin':     this.tone(988, 0, 0.07, 'square', 0.06); this.tone(1319, 0.06, 0.16, 'square', 0.06); break;
       case 'heal':     this.tone(520, 0, 0.2, 'sine', 0.09, 880); break;
+      case 'warp':     this.tone(300, 0, 0.34, 'sine', 0.11, 1250); this.tone(450, 0.08, 0.3, 'triangle', 0.07, 1600); break;
     }
   },
   startBgm() {
@@ -547,6 +548,21 @@ function runAppraisal(p) {
   }, 450 * els.length + 300);
 }
 
+// ---------------- 傳送陣 ----------------
+function openTeleport(p) {
+  const btns = p.dests.map((d, i) => `<button class="btn" id="tp-${i}">🌀 前往${d.label}</button>`).join('');
+  openPanel('🌀 傳送陣', `
+    <p>古老的魔法陣緩緩轉動，符文之光會帶你前往已連通的地點。</p>
+    <div class="row">${btns}</div>`);
+  p.dests.forEach((d, i) => {
+    $('tp-' + i).addEventListener('click', () => {
+      closePanel(); AU.play('warp');
+      const sc = window.__worldScene;
+      if (sc) sc.goExit({ to: d.to, spawn: d.spawn });
+    });
+  });
+}
+
 // ---------------- NPC：商店 ----------------
 function openShop() {
   const sellable = S.pets.filter(p => p.uid !== S.activeUid);
@@ -704,6 +720,26 @@ class BootScene extends Phaser.Scene {
   }
   create() {
     makeOrbTextures(this);
+    // 傳送陣紋理（雙環＋符文點＋六芒星＋中心寶石）與光點
+    if (!this.textures.exists('tex-portal')) {
+      const pg = this.make.graphics({ x: 0, y: 0 }, false);
+      pg.lineStyle(5, 0x64d8ff, 1); pg.strokeCircle(70, 70, 58);
+      pg.lineStyle(3, 0xb39dff, 1); pg.strokeCircle(70, 70, 44);
+      pg.fillStyle(0xffe082, 1);
+      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; pg.fillCircle(70 + Math.cos(a) * 51, 70 + Math.sin(a) * 51, 4); }
+      pg.lineStyle(2, 0x64d8ff, 0.85);
+      for (let k = 0; k < 2; k++) {
+        pg.beginPath();
+        for (let i = 0; i <= 3; i++) { const a = -Math.PI / 2 + k * Math.PI / 3 + i * (Math.PI * 2 / 3); const px = 70 + Math.cos(a) * 42, py = 70 + Math.sin(a) * 42; if (i === 0) pg.moveTo(px, py); else pg.lineTo(px, py); }
+        pg.strokePath();
+      }
+      pg.fillStyle(0x64d8ff, 1); pg.fillCircle(70, 70, 9);
+      pg.generateTexture('tex-portal', 140, 140); pg.destroy();
+    }
+    if (!this.textures.exists('tex-dot')) {
+      const dg = this.make.graphics({ x: 0, y: 0 }, false);
+      dg.fillStyle(0xffffff, 1); dg.fillCircle(8, 8, 8); dg.generateTexture('tex-dot', 16, 16); dg.destroy();
+    }
     // 6 名角色 × 4 方向走路動畫（幀序：0-3 下、4-7 左、8-11 右、12-15 上）
     const DIRS = { down: [0, 1, 2, 3], left: [4, 5, 6, 7], right: [8, 9, 10, 11], up: [12, 13, 14, 15] };
     for (const k of Object.keys(CHARACTERS)) {
@@ -746,6 +782,7 @@ class WorldScene extends Phaser.Scene {
     this.encAcc = 0; this.encNext = rand(150, 280); this.lastPX = null; this.lastPY = null;
     this.facing = 'down';
     window.__inWorld = true;
+    window.__worldScene = this;
     AU.startBgm();
     this.add.image(0, 0, cfg.tex).setOrigin(0, 0).setDepth(0);
     this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
@@ -819,6 +856,24 @@ class WorldScene extends Phaser.Scene {
     if (cfg.signs) cfg.signs.forEach(sg => {
       this.interactables.push({ x: sg.x, y: sg.y - 10, label: '告示牌',
         action: () => startDialog('告示牌', sg.lines, null) });
+    });
+
+    // 傳送陣（旋轉魔法陣＋光暈呼吸＋符文光點上升，可互動開啟傳送選單）
+    if (cfg.portals) cfg.portals.forEach(p => {
+      const glow = this.add.image(p.x, p.y, 'tex-dot').setTint(0x4fc3f7).setAlpha(0.28).setDepth(3);
+      glow.setDisplaySize(200, 200); glow.setBlendMode(Phaser.BlendModes.ADD);
+      this.tweens.add({ targets: glow, alpha: 0.5, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const ring = this.add.image(p.x, p.y, 'tex-portal').setDepth(4);
+      ring.setDisplaySize(134, 134);
+      this.tweens.add({ targets: ring, rotation: Math.PI * 2, duration: 26000, repeat: -1 });
+      for (let i = 0; i < 5; i++) {
+        const sp = this.add.image(p.x + rand(-38, 38), p.y + rand(-6, 14), 'tex-dot').setTint(0x9be7ff).setDepth(5).setAlpha(0.9);
+        sp.setDisplaySize(9, 9);
+        this.tweens.add({ targets: sp, y: sp.y - rand(48, 86), alpha: 0, duration: rand(1300, 2200), repeat: -1, delay: i * 380, ease: 'Sine.easeOut' });
+      }
+      this.add.text(p.x, p.y - 64, '🌀 傳送陣', { fontSize: '16px', color: '#dff4ff', backgroundColor: 'rgba(16,42,66,.65)',
+        padding: { x: 7, y: 3 } }).setOrigin(0.5).setDepth(5000);
+      this.interactables.push({ x: p.x, y: p.y, label: '傳送陣', action: () => openTeleport(p) });
     });
 
     // 出口
@@ -981,6 +1036,7 @@ class TownScene extends WorldScene {
       signs: [{ x: 782, y: 1262, lines: ['晨光城 — 往南是微風草原'] }],
       defaultSpawn: { x: 896, y: 980 },
       exits: [{ x: 900, y: 1322, w: 230, h: 48, to: 'Field', spawn: { x: 896, y: 280 }, label: '▼ 晨光草原', lx: 900, ly: 1272 }],
+      portals: [{ x: 1232, y: 762, dests: [{ to: 'Field', label: '微風草原', spawn: { x: 896, y: 330 } }] }],
       onEnter: () => {
         const ps = playerStats();
         const hurt = S.hp < ps.maxHp || S.mp < ps.maxMp || S.pets.some(p => (p.currentHp === null || p.currentHp === undefined ? petStats(p).maxHp : p.currentHp) < petStats(p).maxHp);
@@ -1018,7 +1074,8 @@ class FieldScene extends WorldScene {
       tex: 'field', isField: true, blockers: FIELD_BLOCKERS, npcs: null, props: FIELD_PROPS, grass: FIELD_GRASS,
       signs: [{ x: 1010, y: 330, lines: ['微風草原 — 草叢裡有野生的芽苞獸出沒'] }],
       defaultSpawn: { x: 896, y: 280 },
-      exits: [{ x: 896, y: 105, w: 250, h: 60, to: 'Town', spawn: { x: 900, y: 1240 }, label: '▲ 晨光城', lx: 896, ly: 195 }]
+      exits: [{ x: 896, y: 105, w: 250, h: 60, to: 'Town', spawn: { x: 900, y: 1240 }, label: '▲ 晨光城', lx: 896, ly: 195 }],
+      portals: [{ x: 896, y: 268, dests: [{ to: 'Town', label: '晨光城', spawn: { x: 1232, y: 852 } }] }]
     };
   }
 }
@@ -1208,7 +1265,7 @@ class BattleScene extends Phaser.Scene {
     const s = this.add.image(x, y, 'fx-glow').setDepth(33).setTint(tint)
       .setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.85).setScale(scale * 0.4);
     this.tweens.add({ targets: s, scaleX: scale, scaleY: scale, alpha: 0,
-      duration: this.bd(dur || 420), ease: 'Cubic.easeOut', onComplete: () => s.destroy() });
+      duration: this.bd(dur || 640), ease: 'Cubic.easeOut', onComplete: () => s.destroy() });
     return s;
   }
   fxBurst(x, y, tint, n, speed) { // 粒子爆發（加色發光）
@@ -1221,14 +1278,14 @@ class BattleScene extends Phaser.Scene {
     this.time.delayedCall(900, () => em.destroy());
   }
   fxSlash(x, y, tint, big, flip) { // 斬擊弧＋中心光暈
-    this.fxGlow(x, y, tint, big ? 2.6 : 1.5, big ? 460 : 320);
+    this.fxGlow(x, y, tint, big ? 2.6 : 1.5, big ? 680 : 480);
     const s = this.add.image(x, y, 'fx-slash').setDepth(36).setTint(tint).setAlpha(0.98)
       .setBlendMode(Phaser.BlendModes.ADD);
     const base = big ? 2.5 : 1.35;
     s.setScale(base * 0.4); if (flip) s.setFlipX(true);
     s.setRotation(flip ? 0.6 : -0.6);
     this.tweens.add({ targets: s, scaleX: base, scaleY: base, alpha: 0,
-      rotation: s.rotation + (flip ? -0.9 : 0.9), duration: this.bd(big ? 430 : 300),
+      rotation: s.rotation + (flip ? -0.9 : 0.9), duration: this.bd(big ? 640 : 460),
       ease: 'Cubic.easeOut', onComplete: () => s.destroy() });
   }
   fxShockwave(x, y, tint) { // 地面衝擊波環
@@ -1263,11 +1320,11 @@ class BattleScene extends Phaser.Scene {
       onComplete: () => { if (trail) trail.remove(false); if (glow) glow.destroy(); p.destroy(); if (onHit) onHit(); } });
   }
   fxShield(spr) { // 防禦光罩：光暈＋雙環脈衝
-    this.fxGlow(spr.x, spr.y - 20, 0x7fd4ff, 2.2, 700);
+    this.fxGlow(spr.x, spr.y - 20, 0x7fd4ff, 2.2, 950);
     for (let i = 0; i < 2; i++) {
       const c = this.add.image(spr.x, spr.y - 12, 'fx-ring').setDepth(34).setTint(0x7fd4ff)
         .setAlpha(0.95).setScale(0.6).setBlendMode(Phaser.BlendModes.ADD);
-      this.tweens.add({ targets: c, scaleX: 3.2, scaleY: 3.2, alpha: 0, duration: this.bd(760),
+      this.tweens.add({ targets: c, scaleX: 3.2, scaleY: 3.2, alpha: 0, duration: this.bd(1080),
         delay: this.bd(i * 210), ease: 'Cubic.easeOut', onComplete: () => c.destroy() });
     }
   }
