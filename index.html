@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>魔寵大陸</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#1a2b1e; font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif; }
+  #game-container { position:fixed; inset:0; }
+  #game-container canvas { display:block; margin:0 auto; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; top:8px; left:8px; z-index:30; background:rgba(20,32,24,.82); color:#f3ead2;
+         border:2px solid #c9a959; border-radius:12px; padding:8px 12px; font-size:13px; line-height:1.5;
+         min-width:190px; backdrop-filter:blur(2px); }
+  #hud .hud-name { font-size:15px; font-weight:700; color:#ffd75e; }
+  #hud .bar { width:150px; height:9px; background:#3a3a3a; border-radius:5px; overflow:hidden; display:inline-block; vertical-align:middle; }
+  #hud .bar > div { height:100%; background:linear-gradient(90deg,#57d95e,#9be15d); transition:width .3s; }
+  #hud .bar.mp > div { background:linear-gradient(90deg,#4aa8ff,#7fd0ff); }
+  #hud button { margin-top:5px; margin-right:5px; background:#2e5339; color:#ffe9a8; border:1px solid #c9a959;
+                border-radius:8px; padding:4px 10px; font-size:13px; cursor:pointer; }
+  #hud button:active { background:#3f704d; }
+  #hud .mini { font-size:11px; color:#bdb49a; background:none; border:none; text-decoration:underline; padding:0; margin:0; cursor:pointer; }
+
+  /* ---------- Panels / modal ---------- */
+  .overlay { position:fixed; inset:0; z-index:50; background:rgba(8,14,10,.62); display:flex; align-items:center; justify-content:center; padding:12px; }
+  .overlay.hidden { display:none; }
+  .panel { background:#fdf6e0; color:#33302a; border:3px solid #8a6d3b; border-radius:16px; max-width:520px; width:100%;
+           max-height:88vh; overflow-y:auto; padding:18px 20px; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+  .panel h2 { color:#7a5a1e; font-size:20px; margin-bottom:10px; text-align:center; }
+  .panel h3 { color:#7a5a1e; font-size:16px; margin:12px 0 6px; }
+  .panel p { font-size:14px; line-height:1.6; margin:6px 0; }
+  .panel .row { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0; }
+  .btn { background:#2e7d5b; color:#fff; border:none; border-radius:10px; padding:9px 16px; font-size:15px; cursor:pointer; flex:1; min-width:100px; }
+  .btn:active { filter:brightness(1.2); }
+  .btn.sub { background:#8a6d3b; }
+  .btn.gray { background:#777; }
+  .btn:disabled { background:#bbb; cursor:not-allowed; }
+  .job-card { border:2px solid #cbb26a; border-radius:12px; padding:10px 12px; flex:1; min-width:130px; cursor:pointer; background:#fffdf4; }
+  .job-card.sel { border-color:#2e7d5b; background:#e6f4e4; box-shadow:0 0 0 2px #2e7d5b inset; }
+  .job-card b { font-size:16px; color:#5d4712; }
+  .job-card span { display:block; font-size:12px; color:#666; margin-top:4px; line-height:1.5; }
+  input[type=text] { width:100%; padding:10px; font-size:16px; border:2px solid #cbb26a; border-radius:10px; margin:6px 0 10px; background:#fff; }
+  .pet-item { border:2px solid #d8c690; border-radius:12px; padding:8px 10px; margin:7px 0; background:#fffdf4; font-size:14px; line-height:1.55; }
+  .pet-item .acts { margin-top:6px; display:flex; gap:6px; flex-wrap:wrap; }
+  .pet-item .acts button { flex:0 1 auto; padding:5px 12px; font-size:13px; border-radius:8px; border:none; background:#2e7d5b; color:#fff; cursor:pointer; }
+  .pet-item .acts button.alt { background:#8a6d3b; }
+  .grade { font-weight:900; font-size:18px; }
+  .grade-S { color:#e8a200; } .grade-A { color:#d94f4f; } .grade-B { color:#7a4fd0; } .grade-C { color:#2e7d5b; } .grade-D { color:#888; }
+  .reveal-line { font-size:15px; margin:5px 0; opacity:0; transform:translateY(4px); transition:all .35s; }
+  .reveal-line.on { opacity:1; transform:none; }
+  .idcard { border:3px solid #c9a959; border-radius:14px; padding:12px 14px; background:linear-gradient(160deg,#fffbe9,#fdf0c8); margin-top:10px; }
+  .idcard .cid-name { font-size:18px; font-weight:800; color:#5d4712; }
+
+  /* ---------- Toast ---------- */
+  #toast { position:fixed; top:14px; left:50%; transform:translateX(-50%) translateY(-80px); z-index:80; background:rgba(20,32,24,.92);
+           color:#ffe9a8; border:2px solid #c9a959; border-radius:12px; padding:9px 18px; font-size:15px; transition:transform .3s; pointer-events:none;
+           max-width:92vw; text-align:center; }
+  #toast.show { transform:translateX(-50%) translateY(0); }
+
+  /* ---------- Mobile controls ---------- */
+  #joystick { position:fixed; left:22px; bottom:26px; z-index:40; width:124px; height:124px; border-radius:50%;
+              background:rgba(255,255,255,.13); border:2px solid rgba(255,255,255,.35); touch-action:none; }
+  #joy-knob { position:absolute; left:50%; top:50%; width:54px; height:54px; border-radius:50%; background:rgba(255,233,168,.85);
+              transform:translate(-50%,-50%); border:2px solid #c9a959; }
+  #btn-interact { position:fixed; right:22px; bottom:44px; z-index:40; width:86px; height:86px; border-radius:50%;
+                  background:#2e7d5b; color:#fff; border:3px solid #ffe9a8; font-size:15px; font-weight:700; display:none;
+                  box-shadow:0 4px 14px rgba(0,0,0,.4); cursor:pointer; }
+  @media (pointer:fine) { #joystick { opacity:.55; } }
+
+  /* ---------- Battle UI ---------- */
+  #battle-ui { position:fixed; left:0; right:0; bottom:0; z-index:35; display:none; }
+  #battle-log { margin:0 auto 6px; max-width:760px; background:rgba(15,22,17,.88); color:#f3ead2; border:2px solid #c9a959;
+                border-radius:12px; padding:8px 14px; font-size:14px; min-height:42px; line-height:1.5; }
+  #battle-info { text-align:center; color:#ffd75e; font-size:13px; margin-bottom:5px; text-shadow:0 1px 3px #000; }
+  #battle-cmds { display:flex; gap:7px; justify-content:center; flex-wrap:wrap; padding:0 8px 12px; }
+  #battle-cmds button { background:#fdf6e0; color:#4a3a12; border:2px solid #8a6d3b; border-radius:10px; padding:10px 15px;
+                        font-size:15px; font-weight:700; cursor:pointer; min-width:82px; }
+  #battle-cmds button:active { background:#ffe9a8; }
+  #battle-cmds button:disabled { opacity:.45; cursor:not-allowed; }
+  #battle-cmds button.cap { background:#bfeef2; border-color:#14666b; color:#0d4a4e; }
+  #btn-speed { position:fixed; right:12px; top:10px; z-index:36; display:none; background:rgba(20,32,24,.85); color:#ffe9a8;
+               border:2px solid #c9a959; border-radius:10px; padding:7px 13px; font-size:14px; cursor:pointer; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div id="game-container"></div>
+
+<div id="hud" class="hidden">
+  <div class="hud-name"><span id="hud-name">冒險者</span>・<span id="hud-job"></span> Lv.<span id="hud-lv">1</span></div>
+  <div>HP <span class="bar"><div id="hud-hp" style="width:100%"></div></span> <span id="hud-hptext"></span></div>
+  <div>MP <span class="bar mp"><div id="hud-mp" style="width:100%"></div></span> <span id="hud-mptext"></span></div>
+  <div>💰 <span id="hud-gold">0</span> 金幣　🔮 契約珠 ×<span id="hud-orbs">0</span>　🧪 藥水 ×<span id="hud-potions">0</span></div>
+  <div>🍳 料理熟練度 Lv.<span id="hud-cook">1</span>（<span id="hud-cookexp">0</span>/100）</div>
+  <div>
+    <button id="btn-box">🐾 寵物收藏盒</button>
+    <button id="btn-help">？ 說明</button>
+  </div>
+  <button class="mini" id="btn-wipe">重置存檔</button>
+</div>
+
+<div id="toast"></div>
+
+<div id="joystick"><div id="joy-knob"></div></div>
+<button id="btn-interact">互動</button>
+
+<div id="battle-ui">
+  <div id="battle-info"></div>
+  <div id="battle-log">戰鬥開始！</div>
+  <div id="battle-cmds"></div>
+</div>
+<button id="btn-speed">⏩ 加速 ×1</button>
+
+<!-- 通用面板 -->
+<div class="overlay hidden" id="overlay">
+  <div class="panel">
+    <h2 id="panel-title">面板</h2>
+    <div id="panel-body"></div>
+    <div class="row"><button class="btn gray" id="panel-close">關閉</button></div>
+  </div>
+</div>
+
+<!-- 創角面板 -->
+<div class="overlay hidden" id="overlay-create">
+  <div class="panel">
+    <h2>🌅 魔寵大陸 🌅</h2>
+    <p style="text-align:center">歡迎來到塞爾蘭王國的晨光城。<br>與魔寵相遇、捕捉、鑑定、養成——你的冒險從這裡開始。</p>
+    <h3>冒險者名字</h3>
+    <input type="text" id="create-name" maxlength="10" placeholder="輸入你的名字">
+    <h3>選擇職業</h3>
+    <div class="row" id="job-row">
+      <div class="job-card" data-job="sword"><b>⚔️ 劍衛</b><span>攻守兼備的前衛。技能「重斬」造成大傷害。</span></div>
+      <div class="job-card" data-job="bow"><b>🏹 弓手</b><span>速度最快。技能「連珠箭」雙擊，有機會麻痺敵人。</span></div>
+      <div class="job-card" data-job="mage"><b>🔮 術師</b><span>魔力高強。技能「催眠粉」有機會讓敵人沉睡（更好抓！）。</span></div>
+    </div>
+    <div class="row"><button class="btn" id="btn-start">開始冒險</button></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+<script src="js/assets.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
