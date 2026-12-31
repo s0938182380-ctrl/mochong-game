@@ -992,6 +992,11 @@ class BootScene extends Phaser.Scene {
       const dg = this.make.graphics({ x: 0, y: 0 }, false);
       dg.fillStyle(0xffffff, 1); dg.fillCircle(8, 8, 8); dg.generateTexture('tex-dot', 16, 16); dg.destroy();
     }
+    if (!this.textures.exists('tex-shadow')) {
+      const sg = this.add.graphics();
+      for (let i = 0; i < 5; i++) { sg.fillStyle(0x000000, 0.055); sg.fillEllipse(64, 32, 126 - i * 16, 62 - i * 9); }
+      sg.generateTexture('tex-shadow', 128, 64); sg.destroy();
+    }
     // 6 名角色 × 4 方向走路動畫（幀序：0-3 下、4-7 左、8-11 右、12-15 上）
     const DIRS = { down: [0, 1, 2, 3], left: [4, 5, 6, 7], right: [8, 9, 10, 11], up: [12, 13, 14, 15] };
     for (const k of Object.keys(CHARACTERS)) {
@@ -1080,6 +1085,30 @@ class WorldScene extends Phaser.Scene {
       img.setDisplaySize(def.w, Math.round(def.w * fr.height / fr.width));
       img.setDepth(def.flat ? 2 : y);
       if (def.col) addBlocker(x, y - def.col[1] / 2, def.col[0], def.col[1]);
+      // v7 生命感：影子、樹冠輕晃、蘑菇呼吸光、路燈光暈、噴泉與池塘閃光
+      if (!def.flat) {
+        const sw = Math.round(def.w * 0.55);
+        this.add.image(x, y - 2, 'tex-shadow').setDisplaySize(sw, Math.round(sw * 0.30)).setDepth(2).setAlpha(0.9);
+      }
+      if (key === 'tree' || key === 'pine')
+        this.tweens.add({ targets: img, angle: (key === 'tree' ? 0.9 : 0.6), duration: rand(2300, 3600), yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: rand(0, 1500) });
+      if (key === 'shrooms')
+        this.tweens.add({ targets: img, alpha: 0.8, duration: rand(1500, 2100), yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: rand(0, 900) });
+      if (key === 'lamp') {
+        const g = this.add.image(x, y - 118, 'tex-dot').setTint(0xffd9a0).setDepth(3).setAlpha(0.13);
+        g.setDisplaySize(105, 105);
+        this.tweens.add({ targets: g, alpha: 0.21, duration: rand(700, 1200), yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: rand(0, 600) });
+      }
+      if (key === 'fountain') for (let i = 0; i < 6; i++) {
+        const spk = this.add.image(x + rand(-52, 52), y - rand(120, 190), 'tex-dot').setTint(0xcfeeff).setDepth(y + 2).setAlpha(0);
+        spk.setDisplaySize(9, 9);
+        this.tweens.add({ targets: spk, y: '-=' + rand(14, 30), alpha: 0.95, duration: rand(900, 1500), yoyo: true, repeat: -1, delay: rand(0, 1600), ease: 'Sine.easeOut' });
+      }
+      if (key === 'pond') for (let i = 0; i < 5; i++) {
+        const spk = this.add.image(x + rand(-175, 175), y - rand(95, 300), 'tex-dot').setTint(0xeafcff).setDepth(3).setAlpha(0);
+        spk.setDisplaySize(rand(6, 11), rand(6, 11));
+        this.tweens.add({ targets: spk, alpha: 0.9, duration: rand(800, 1500), yoyo: true, repeat: -1, delay: rand(0, 1800), ease: 'Sine.easeInOut' });
+      }
     });
 
     // 主角（角色表動畫）
@@ -1090,6 +1119,7 @@ class WorldScene extends Phaser.Scene {
     this.player.body.setSize(150, 80); this.player.body.setOffset(125, 315);
     this.player.setCollideWorldBounds(true);
     this.player.setDepth(sp.y + 46);
+    this.playerShadow = this.add.image(sp.x, sp.y + 42, 'tex-shadow').setDisplaySize(64, 19).setDepth(sp.y + 45).setAlpha(0.95);
     this.blockerZones.forEach(z => this.physics.add.collider(this.player, z));
 
     // 出戰寵跟隨
@@ -1100,6 +1130,7 @@ class WorldScene extends Phaser.Scene {
       fitDisplay(f, 62, 62);
       if (SPECIES[ap.species].tint) f.setTint(SPECIES[ap.species].tint);
       f.setDepth(sp.y + 20);
+      this.folShadow = this.add.image(sp.x - 34, sp.y + 32, 'tex-shadow').setDisplaySize(46, 14).setDepth(sp.y + 19).setAlpha(0.9);
       this.follower = f;
       this.folPos = { x: f.x, y: f.y };
     }
@@ -1119,6 +1150,7 @@ class WorldScene extends Phaser.Scene {
       fitDisplay(spr, 120, 108);
       spr.refreshBody();
       spr.setDepth(n.y);
+      this.add.image(n.x, n.y - 1, 'tex-shadow').setDisplaySize(72, 21).setDepth(2).setAlpha(0.9);
       this.add.text(n.x, n.y - spr.displayHeight - 12, n.name, { fontSize: '17px', color: '#fff', backgroundColor: 'rgba(20,32,24,.65)',
         padding: { x: 7, y: 3 } }).setOrigin(0.5).setDepth(5000);
       this.physics.add.collider(this.player, spr);
@@ -1209,6 +1241,7 @@ class WorldScene extends Phaser.Scene {
       this.player.setFrame(IDLE_FRAME[this.facing]);
     }
     this.player.setDepth(this.player.y + 46);
+    if (this.playerShadow) { this.playerShadow.x = this.player.x; this.playerShadow.y = this.player.y + 42; this.playerShadow.setDepth(this.player.y + 45); }
 
     // 出戰寵跟隨：沿走過的路徑點延遲追蹤，移動時小跳
     if (this.follower && this.folPos) {
@@ -1219,10 +1252,11 @@ class WorldScene extends Phaser.Scene {
       const dist = Math.hypot(dx, dy);
       if (dist > 320) { this.folPos.x = t.x; this.folPos.y = t.y; }
       else { const k = Math.min(1, delta / 110); this.folPos.x += dx * k; this.folPos.y += dy * k; }
-      const hop = dist > 10 ? Math.abs(Math.sin(time * 0.016)) * 7 : 0;
+      const hop = dist > 10 ? Math.abs(Math.sin(time * 0.016)) * 9 : 0;
       this.follower.x = this.folPos.x;
       this.follower.y = this.folPos.y - hop;
       this.follower.setDepth(this.folPos.y + 26);
+      if (this.folShadow) { this.folShadow.x = this.folPos.x; this.folShadow.y = this.folPos.y + 15; this.folShadow.setDepth(this.folPos.y + 25); }
       if (dx < -3) this.follower.setFlipX(true);
       else if (dx > 3) this.follower.setFlipX(false);
     }
@@ -1460,6 +1494,14 @@ class BattleScene extends Phaser.Scene {
         status: null, statusTurns: 0, defending: false, shellTurns: 0, gone: false, deadHandled: false,
         spr, label, base: { x: spr.x, y: spr.y, sx: spr.scaleX, sy: spr.scaleY } });
     }
+
+    // v7：腳下陰影（紙片感主因）＋敵方待機浮動
+    const shadow = (x, y, w) => { const sh = this.add.image(x, y, 'tex-shadow').setDepth(1); sh.setDisplaySize(w, Math.round(w * 0.27)); };
+    this.enemies.forEach(e => shadow(e.spr.x, e.spr.y + 96, 195));
+    shadow(this.heroSpr.x, this.heroSpr.y + 100, 125);
+    if (this.petU) shadow(this.petSpr.x, this.petSpr.y + 76, 110);
+    this.enemies.forEach((e, i) => this.tweens.add({ targets: e.spr, y: e.base.y - 4, duration: 1150 + i * 180, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }));
+    if (this.petU) this.tweens.add({ targets: this.petSpr, y: 452, duration: 1250, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
     // ----- 腳下站位光圈 -----
     const ring = (x, y, w, tint) => {
