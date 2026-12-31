@@ -1065,7 +1065,7 @@ class BootScene extends Phaser.Scene {
       }
     }
     window.__bootScene = this;
-    if (S) this.scene.start((S.scene === 'Field' || S.scene === 'Forest') ? S.scene : 'Town');
+    if (S) { const dest = ['Field', 'Forest', 'Harbor'].includes(S.scene) ? S.scene : 'Town'; S.scene = dest; this.scene.start(dest); }
     else { uiOpen = true; $('overlay-create').classList.remove('hidden'); }
   }
 }
@@ -1092,7 +1092,7 @@ const PROP_DEFS = {
   pond:       { tex: 'prop-pond',        w: 540, col: null, flat: true },
   lighthouse: { tex: 'prop-lighthouse', w: 300, col: [150, 36] },
   boat:       { tex: 'prop-boat',       w: 340, col: null },
-  dock:       { tex: 'prop-dock',       w: 460, col: null, flat: true },
+  dock:       { tex: 'prop-dock',       w: 560, col: null, flat: true },
   palm:       { tex: 'prop-palm',       w: 160, col: [36, 14] }
 };
 
@@ -1452,9 +1452,10 @@ const FIELD_GRASS = [
   [2900, 2320, 620, 420], [600, 2380, 700, 420], [1750, 2280, 700, 450]
 ];
 const HARBOR_BLOCKERS = [
-  [625, 2170, 1250, 40], [2050, 2170, 700, 40], [3217, 2170, 734, 40],
-  [1247, 2320, 10, 340], [1693, 2320, 10, 340], [1470, 2487, 436, 10],
-  [2397, 2320, 10, 340], [2847, 2320, 10, 340], [2622, 2487, 440, 10]
+  [595, 2170, 1190, 40], [2050, 2170, 580, 40], [3247, 2170, 674, 40],
+  [1197, 2300, 16, 420], [1753, 2300, 16, 420], [1475, 2487, 556, 10],
+  [2347, 2300, 16, 420], [2903, 2300, 16, 420], [2625, 2487, 556, 10],
+  [595, 2444, 1190, 508], [2050, 2444, 580, 508], [3247, 2444, 674, 508]
 ];
 const HARBOR_GRASS = [
   [850, 1650, 700, 400], [2750, 1650, 700, 400], [1750, 425, 900, 350]
@@ -1545,7 +1546,7 @@ class HarborScene extends WorldScene {
       tex: null, ground: 'ground-sand', w: 3584, h: 2688, isField: true, seaY: 2150,
       blockers: HARBOR_BLOCKERS, props: HARBOR_PROPS, grass: HARBOR_GRASS,
       npcs: [{ x: 1560, y: 2060, tex: 'npc-captain', name: '老船長・巴爾',
-        lines: ['唷，冒險者！海風把你吹來南灣啦。', '沙灘草叢裡有潮鉗蟹跟灣鷗出沒，灣鷗脖子上的紅領巾還是我送的呢。', '打贏野戰有機會採到鮮貝，拿去給料理師做飼料，寵物可愛吃了。'] }],
+        lines: ['唷，冒險者！海風把你吹來南灣啦。', '沙灘草叢裡有潮鉗蟹跟灣鷗出沒。', '灣鷗脖子上的紅領巾，還是我送的呢。', '打贏野戰有機會採到鮮貝，', '拿去給料理師做飼料，寵物可愛吃了。'] }],
       signs: [{ x: 1792, y: 1330, lines: ['南灣海港 — 潮鉗蟹與灣鷗的棲地', '棧道可以走上去看海，別真的跳下去游泳。'] }],
       defaultSpawn: { x: 1792, y: 1680 },
       exits: [],
@@ -1559,6 +1560,7 @@ class HarborScene extends WorldScene {
     const sh = this.add.ellipse(1475, 2572, 300, 42, 0x14425f, 0.35).setDepth(3);
     const boat = this.add.image(1475, 2560, 'prop-boat').setOrigin(0.5, 1).setDepth(2560);
     boat.displayWidth = 340; boat.displayHeight = 340 * boat.height / boat.width;
+    this.propList.push({ x: 1475, y: 2560, w: 340, h: boat.displayHeight });
     this.tweens.add({ targets: boat, y: '+=7', duration: 2100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: sh, scaleX: 1.06, duration: 2100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // 海面波光
@@ -2355,7 +2357,7 @@ class BattleScene extends Phaser.Scene {
       S.gold += this.loot.gold;
       S.stats.wins++;
       let dropMsg = '';
-      if ((this.returnScene === 'Field' || this.returnScene === 'Forest') && Math.random() < 0.4) {
+      if (['Field', 'Forest', 'Harbor'].includes(this.returnScene) && Math.random() < 0.4) {
         S.ingredients = (S.ingredients || 0) + 1;
         dropMsg = ` 🌿 採到食材「${this.returnScene === 'Forest' ? '螢光菇' : this.returnScene === 'Harbor' ? '鮮貝' : '野菜'}」×1！`;
       }
