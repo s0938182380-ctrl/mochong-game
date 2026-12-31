@@ -1141,10 +1141,10 @@ class BattleScene extends Phaser.Scene {
 
     // ----- 腳下站位光圈 -----
     const ring = (x, y, w, tint) => {
-      const r = this.add.image(x, y, 'fx-ring').setDepth(1).setTint(tint).setAlpha(0.32);
+      const r = this.add.image(x, y, 'fx-ring').setDepth(1).setTint(tint).setAlpha(0.5);
       r.setDisplaySize(w, w * 0.36);
     };
-    this.enemies.forEach(e => ring(e.spr.x, e.spr.y + 102, 170, 0xffab7a));
+    this.enemies.forEach(e => ring(e.spr.x, e.spr.y + 94, 180, 0xffab7a));
     ring(this.heroSpr.x, this.heroSpr.y + 98, 165, 0x8fd8ff);
     if (this.petU) ring(this.petSpr.x, this.petSpr.y + 74, 145, 0x8fd8ff);
 
