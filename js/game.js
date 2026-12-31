@@ -1,7 +1,9 @@
 'use strict';
 /* ============================================================
-   魔寵大陸 — 正式原型
+   魔寵大陸 — v2 精緻版
    Phaser 3 + localStorage，單機網頁 RPG
+   角色表四方向動畫 / 地圖物件分層 / 暖木羊皮紙 UI /
+   任務鏈 / WebAudio 合成音效 / 4 種魔寵
    ============================================================ */
 
 // ---------------- 資料表 ----------------
@@ -16,40 +18,112 @@ const JOBS = {
            skill: '催眠粉', skillCost: 7, skillDesc: '50% 傷害，60% 機率使敵人沉睡' }
 };
 
+// 職業 × 性別 共 6 名角色；外觀用各自的角色表，數值/技能依職業
+const CHARACTERS = {
+  'm-sword': { file: 'hero-sheet.png',   job: 'sword', gender: '男' },
+  'f-sword': { file: 'hero-f-sword.png', job: 'sword', gender: '女' },
+  'm-bow':   { file: 'hero-m-bow.png',   job: 'bow',   gender: '男' },
+  'f-bow':   { file: 'hero-f-bow.png',   job: 'bow',   gender: '女' },
+  'm-mage':  { file: 'hero-m-mage.png',  job: 'mage',  gender: '男' },
+  'f-mage':  { file: 'hero-f-mage.png',  job: 'mage',  gender: '女' }
+};
+const IDLE_FRAME = { down: 0, left: 4, right: 8, up: 12 };
+
 const SPECIES = {
   sprout: {
     name: '芽苞獸', tex: 'pet-sprout', tint: 0x86e38a, element: '植物系',
     role: '速度型', useText: '敏捷靈活，總是搶先一步出手，適合先手壓制與追擊。',
-    baseCapture: 0.45, sellBase: 45,
+    baseCapture: 0.45, sellBase: 45, skill: { name: '種子連彈', mul: 1.35 },
     growth: { vit: [4, 8], pow: [3, 7], mag: [4, 8], agi: [7, 12], def: [3, 6] },
     personalities: ['膽小，但跑起來誰都追不上', '喜歡曬太陽，午休時間雷打不動', '害羞，卻會偷偷把撿到的果子推給你', '一緊張頭上的芽就會抖個不停']
   },
   rock: {
     name: '岩背獸', tex: 'pet-rock', tint: null, element: '岩石系',
     role: '承傷型', useText: '背著厚重岩殼，耐打又可靠，是站在最前面保護大家的盾。',
-    baseCapture: 0.30, sellBase: 60,
+    baseCapture: 0.30, sellBase: 60, skill: { name: '岩殼衝擊', mul: 1.35 },
     growth: { vit: [8, 12], pow: [6, 10], mag: [2, 5], agi: [3, 6], def: [8, 12] },
     personalities: ['貪吃，聽到飼料聲立刻就醒', '慢吞吞，但擋在你面前時一步也不退', '喜歡被誇獎，一誇就把岩殼挺得高高的', '看起來兇，其實怕打雷']
+  },
+  bird: {
+    name: '風絨鳥', tex: 'pet-bird', tint: null, element: '飛行系',
+    role: '疾風型', useText: '乘著微風盤旋，速度是大陸數一數二的快，風刃出手往往快得看不清。',
+    baseCapture: 0.38, sellBase: 55, skill: { name: '風刃', mul: 1.45 },
+    growth: { vit: [4, 7], pow: [4, 8], mag: [5, 9], agi: [9, 13], def: [2, 5] },
+    personalities: ['愛漂亮，每天都要梳理三遍羽毛', '好奇心旺盛，看到亮晶晶的東西就想叼回來', '唱起歌來像風鈴，整條街都聽得到', '怕高——但牠死也不肯承認']
+  },
+  beetle: {
+    name: '琥珀甲蟲', tex: 'pet-beetle', tint: null, element: '昆蟲系',
+    role: '鐵壁型', useText: '琥珀色的硬殼刀槍不入，縮起殼來像一座小堡壘，衝撞起來卻意外地猛。',
+    baseCapture: 0.22, sellBase: 70, skill: { name: '硬殼衝撞', mul: 1.25, shell: true },
+    growth: { vit: [9, 13], pow: [6, 10], mag: [1, 4], agi: [2, 5], def: [10, 14] },
+    personalities: ['慢條斯理，但認定的事十頭牛也拉不回', '喜歡把殼曬得亮晶晶的', '看起來硬派，私底下最愛吃甜樹汁', '睡覺時會把自己埋進土裡，只露出一截觸角']
   }
 };
 const STAT_NAMES = { vit: '體質', pow: '力量', mag: '魔力', agi: '敏捷', def: '防禦' };
+// 草原遇敵權重（芽苞獸 45% / 岩背獸 25% / 風絨鳥 20% / 琥珀甲蟲 10%）
+const ENCOUNTER_POOL = [['sprout', 45], ['rock', 25], ['bird', 20], ['beetle', 10]];
+const WILD_GROWTH = {
+  sprout: { vit: 6, pow: 5, mag: 6, agi: 9, def: 4 },
+  rock:   { vit: 10, pow: 8, mag: 3, agi: 4, def: 10 },
+  bird:   { vit: 5, pow: 6, mag: 7, agi: 11, def: 3 },
+  beetle: { vit: 11, pow: 8, mag: 2, agi: 3, def: 12 }
+};
 
 const PRICES = { orb: 30, potion: 25, appraise: 50, jobReset: 200, feedMake: 20 };
 
+// ---------------- 任務鏈（公會發布，依序進行） ----------------
+const QUESTS = [
+  { id: 'q1', name: '第一隻夥伴', desc: '抓到任意一隻魔寵', target: 1,
+    cur: () => S.stats.captures, rewardText: '100 金幣', reward: { gold: 100 } },
+  { id: 'q2', name: '開眼界', desc: '完成一次寵物鑑定', target: 1,
+    cur: () => S.stats.appraisals, rewardText: '契約珠 ×3', reward: { orbs: 3 } },
+  { id: 'q3', name: '草原試煉', desc: '在野戰中獲勝 3 場', target: 3,
+    cur: () => S.stats.wins, rewardText: '300 金幣', reward: { gold: 300 } }
+];
+function currentQuest() { return S && S.questIdx < QUESTS.length ? QUESTS[S.questIdx] : null; }
+function checkQuest() {
+  if (!S) return;
+  let changed = false;
+  while (S.questIdx < QUESTS.length) {
+    const q = QUESTS[S.questIdx];
+    if (q.cur() < q.target) break;
+    if (q.reward.gold) S.gold += q.reward.gold;
+    if (q.reward.orbs) S.orbs += q.reward.orbs;
+    S.questIdx++; changed = true;
+    AU.play('quest');
+    toast(`🎉 任務完成「${q.name}」！獎勵：${q.rewardText}`, 4000);
+    const nq = currentQuest();
+    if (nq) setTimeout(() => toast(`🎯 新任務「${nq.name}」：${nq.desc}（公會職員）`, 3600), 4200);
+  }
+  if (changed) saveGame(); else refreshHUD();
+}
+
 // ---------------- 存檔狀態 ----------------
 let S = null;          // save data
-let uidSeq = 1;
 
-function defaultState(name, job) {
+function defaultState(name, job, charKey) {
   return {
-    name: name, job: job,
+    name: name, job: job, charKey: charKey,
     level: 1, exp: 0,
     hp: null, mp: null,               // null = 滿
     gold: 300, orbs: 5, potions: 2, feeds: 0,
     cookLevel: 1, cookExp: 0,
     pets: [], activeUid: null,
+    stats: { captures: 0, appraisals: 0, wins: 0 },
+    questIdx: 0, muted: false,
     scene: 'Town', px: 896, py: 980
   };
+}
+function migrateSave(d) {
+  if (!d.charKey || !CHARACTERS[d.charKey])
+    d.charKey = { sword: 'm-sword', bow: 'm-bow', mage: 'm-mage' }[d.job] || 'm-sword';
+  if (!d.stats) d.stats = { captures: 0, appraisals: 0, wins: 0 };
+  if (typeof d.stats.captures !== 'number') d.stats.captures = 0;
+  if (typeof d.stats.appraisals !== 'number') d.stats.appraisals = 0;
+  if (typeof d.stats.wins !== 'number') d.stats.wins = 0;
+  if (typeof d.questIdx !== 'number') d.questIdx = 0;
+  if (typeof d.muted !== 'boolean') d.muted = false;
+  return d;
 }
 function saveGame() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} refreshHUD(); }
 function loadGame() {
@@ -58,7 +132,7 @@ function loadGame() {
     if (!raw) return null;
     const d = JSON.parse(raw);
     if (!d || !d.name || !JOBS[d.job]) return null;
-    return d;
+    return migrateSave(d);
   } catch (e) { return null; }
 }
 
@@ -110,8 +184,96 @@ function captureRate(speciesKey, hpRatio, status) {
   if (status === 'sleep' || status === 'paralyze') r += 0.15;
   return Math.max(0.05, Math.min(0.95, r));
 }
+function pickSpecies() {
+  let total = 0; for (const [, w] of ENCOUNTER_POOL) total += w;
+  let r = Math.random() * total;
+  for (const [k, w] of ENCOUNTER_POOL) { r -= w; if (r <= 0) return k; }
+  return 'sprout';
+}
 function rand(a, b) { return a + Math.random() * (b - a); }
 function randi(a, b) { return Math.floor(rand(a, b + 1)); }
+// 依來源尺寸把顯示大小等比縮進 maxW × maxH
+function fitDisplay(obj, maxW, maxH) {
+  const s = Math.min(maxW / obj.width, maxH / obj.height);
+  obj.setDisplaySize(Math.round(obj.width * s), Math.round(obj.height * s));
+  return obj;
+}
+
+// ---------------- 音效（WebAudio 即時合成，無外部檔案） ----------------
+const AU = {
+  ctx: null, bgmTimer: null, bgmStep: 0,
+  get muted() { return !!(S && S.muted); },
+  ensure() {
+    if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { this.ctx = null; } }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  ready() { return !!this.ctx && this.ctx.state === 'running' && !this.muted; },
+  tone(freq, delay, dur, type, vol, slideTo) {
+    if (!this.ready()) return;
+    const t0 = this.ctx.currentTime + (delay || 0);
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol || 0.12, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(this.ctx.destination);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  },
+  noise(delay, dur, vol, freq) {
+    if (!this.ready()) return;
+    const t0 = this.ctx.currentTime + (delay || 0);
+    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq || 900;
+    const g = this.ctx.createGain(); g.gain.value = vol || 0.15;
+    src.connect(f); f.connect(g); g.connect(this.ctx.destination);
+    src.start(t0);
+  },
+  play(name) {
+    if (!this.ctx || this.muted) return;
+    switch (name) {
+      case 'click':    this.tone(660, 0, 0.06, 'square', 0.05); break;
+      case 'hit':      this.noise(0, 0.12, 0.20, 1100); this.tone(170, 0, 0.12, 'triangle', 0.16, 80); break;
+      case 'hurt':     this.tone(230, 0, 0.16, 'sawtooth', 0.08, 105); break;
+      case 'throw':    this.tone(280, 0, 0.28, 'sine', 0.12, 760); break;
+      case 'shake':    this.tone(180, 0, 0.07, 'triangle', 0.14); this.tone(150, 0.13, 0.07, 'triangle', 0.12); break;
+      case 'captureOk': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, i * 0.09, 0.22, 'triangle', 0.13)); break;
+      case 'captureFail': this.tone(320, 0, 0.3, 'triangle', 0.12, 130); break;
+      case 'appraise': [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, i * 0.07, 0.18, 'sine', 0.11)); break;
+      case 'levelup':  [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(f, i * 0.08, 0.24, 'square', 0.06)); break;
+      case 'quest':    this.tone(784, 0, 0.14, 'triangle', 0.12); this.tone(1175, 0.12, 0.26, 'triangle', 0.12); break;
+      case 'coin':     this.tone(988, 0, 0.07, 'square', 0.06); this.tone(1319, 0.06, 0.16, 'square', 0.06); break;
+      case 'heal':     this.tone(520, 0, 0.2, 'sine', 0.09, 880); break;
+    }
+  },
+  startBgm() {
+    this.ensure();
+    if (this.bgmTimer || !this.ctx) return;
+    const MEL = [523,587,659,784, 659,587,523,0, 440,523,587,659, 587,523,440,0,
+                 392,523,659,784, 880,784,659,587, 659,587,523,0, 587,0,523,0];
+    const BASS = [131,196, 110,165, 98,147, 131,196];
+    this.bgmStep = 0;
+    this.bgmTimer = setInterval(() => {
+      if (!this.ready()) return;
+      const i = this.bgmStep % MEL.length;
+      if (MEL[i]) this.tone(MEL[i], 0, 0.23, 'triangle', 0.042);
+      if (i % 4 === 0) this.tone(BASS[(i / 4) % BASS.length], 0, 0.4, 'sine', 0.05);
+      this.bgmStep++;
+    }, 235);
+  },
+  stopBgm() { if (this.bgmTimer) { clearInterval(this.bgmTimer); this.bgmTimer = null; } }
+};
+// 第一次互動後才啟動音訊（瀏覽器自動播放政策）
+window.addEventListener('pointerdown', () => { AU.ensure(); if (window.__inWorld) AU.startBgm(); }, { passive: true });
+window.addEventListener('keydown', () => { AU.ensure(); if (window.__inWorld) AU.startBgm(); });
+// 按鈕點擊音（對話框與互動鈕自行處理，避免重複）
+document.addEventListener('click', e => {
+  if (e.target.closest('button, .char-card') && !e.target.closest('#btn-interact') && !e.target.closest('#dialog')) AU.play('click');
+});
 
 // ---------------- DOM 小工具 ----------------
 const $ = id => document.getElementById(id);
@@ -121,7 +283,7 @@ function toast(msg, ms) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2600);
 }
-let uiOpen = false;   // 面板開啟時，主世界停止移動
+let uiOpen = false;   // 面板/對話開啟時，主世界停止移動
 function openPanel(title, html) {
   $('panel-title').innerHTML = title;
   $('panel-body').innerHTML = html;
@@ -131,12 +293,58 @@ function openPanel(title, html) {
 function closePanel() { $('overlay').classList.add('hidden'); uiOpen = false; }
 $('panel-close').addEventListener('click', closePanel);
 
+// ---------------- 對話系統（打字機） ----------------
+const DLG = { active: false, name: '', lines: [], idx: 0, shown: 0, timer: null, onDone: null };
+function startDialog(name, lines, onDone) {
+  DLG.active = true; DLG.name = name; DLG.lines = lines.slice(); DLG.idx = 0; DLG.onDone = onDone || null;
+  uiOpen = true;
+  $('dialog-name').textContent = name;
+  $('dialog').classList.remove('hidden');
+  dlgShowLine();
+}
+function dlgShowLine() {
+  const line = DLG.lines[DLG.idx];
+  DLG.shown = 0;
+  $('dialog-text').textContent = '';
+  $('dialog-hint').classList.remove('on');
+  clearInterval(DLG.timer);
+  DLG.timer = setInterval(() => {
+    DLG.shown++;
+    $('dialog-text').textContent = line.slice(0, DLG.shown);
+    if (DLG.shown % 3 === 0) AU.tone(840 + Math.random() * 120, 0, 0.03, 'sine', 0.015);
+    if (DLG.shown >= line.length) { clearInterval(DLG.timer); $('dialog-hint').classList.add('on'); }
+  }, 26);
+}
+function advanceDialog() {
+  if (!DLG.active) return;
+  const line = DLG.lines[DLG.idx];
+  if (DLG.shown < line.length) {
+    clearInterval(DLG.timer); DLG.shown = line.length;
+    $('dialog-text').textContent = line;
+    $('dialog-hint').classList.add('on');
+    return;
+  }
+  AU.play('click');
+  DLG.idx++;
+  if (DLG.idx >= DLG.lines.length) {
+    DLG.active = false;
+    $('dialog').classList.add('hidden');
+    uiOpen = false;
+    const cb = DLG.onDone; DLG.onDone = null;
+    if (cb) cb();
+  } else dlgShowLine();
+}
+$('dialog').addEventListener('click', advanceDialog);
+
+// ---------------- HUD ----------------
 function refreshHUD() {
   if (!S) { $('hud').classList.add('hidden'); return; }
   $('hud').classList.remove('hidden');
   const ps = playerStats();
   if (S.hp === null) S.hp = ps.maxHp;
   if (S.mp === null) S.mp = ps.maxMp;
+  const ch = CHARACTERS[S.charKey] || CHARACTERS['m-sword'];
+  $('hud-avatar').style.backgroundImage = `url('assets/${ch.file}')`;
   $('hud-name').textContent = S.name;
   $('hud-job').textContent = JOBS[S.job].icon + JOBS[S.job].name;
   $('hud-lv').textContent = S.level;
@@ -149,7 +357,17 @@ function refreshHUD() {
   $('hud-potions').textContent = S.potions;
   $('hud-cook').textContent = S.cookLevel;
   $('hud-cookexp').textContent = S.cookExp;
+  const q = currentQuest();
+  $('hud-quest').textContent = q
+    ? `🎯 任務「${q.name}」：${q.desc}（${Math.min(q.cur(), q.target)}/${q.target}）`
+    : '🎯 公會任務全數完成，做得好！';
+  $('btn-mute').textContent = S.muted ? '🔇' : '🔊';
 }
+$('btn-mute').addEventListener('click', () => {
+  if (!S) { AU.ensure(); return; }
+  S.muted = !S.muted; saveGame();
+  toast(S.muted ? '🔇 音效已靜音' : '🔊 音效已開啟');
+});
 
 // ---------------- 虛擬搖桿 ----------------
 const JOY = { x: 0, y: 0 };
@@ -172,43 +390,49 @@ const JOY = { x: 0, y: 0 };
   base.addEventListener('pointerup', end); base.addEventListener('pointercancel', end);
 })();
 
-// 互動鈕（由世界場景設定目前可互動的 NPC）
+// 互動鈕（世界場景設定目前可互動目標；對話進行中則推進對話）
 let interactTarget = null;
-$('btn-interact').addEventListener('click', () => { if (interactTarget) interactTarget(); });
+$('btn-interact').addEventListener('click', () => {
+  if (DLG.active) { advanceDialog(); return; }
+  if (interactTarget) interactTarget();
+});
 
-// ---------------- 創角 ----------------
-let createJob = 'sword';
-document.querySelectorAll('#job-row .job-card').forEach(card => {
+// ---------------- 創角（6 名角色卡） ----------------
+let createChar = 'm-sword';
+document.querySelectorAll('#char-row .char-card').forEach(card => {
   card.addEventListener('click', () => {
-    document.querySelectorAll('#job-row .job-card').forEach(c => c.classList.remove('sel'));
-    card.classList.add('sel'); createJob = card.dataset.job;
+    document.querySelectorAll('#char-row .char-card').forEach(c => c.classList.remove('sel'));
+    card.classList.add('sel'); createChar = card.dataset.char;
   });
 });
-document.querySelector('#job-row .job-card[data-job="sword"]').classList.add('sel');
+document.querySelector('#char-row .char-card[data-char="m-sword"]').classList.add('sel');
 $('btn-start').addEventListener('click', () => {
   const name = $('create-name').value.trim() || '小冒險者';
-  S = defaultState(name, createJob);
+  const ch = CHARACTERS[createChar];
+  S = defaultState(name, ch.job, createChar);
   const ps = playerStats(); S.hp = ps.maxHp; S.mp = ps.maxMp;
   saveGame();
   $('overlay-create').classList.add('hidden');
   uiOpen = false;
-  toast(`歡迎來到晨光城，${name}！先去城南的草原逛逛，試著抓第一隻魔寵吧。`, 4200);
+  AU.ensure();
+  toast(`歡迎來到晨光城，${name}！先去公會看看委託，再去城南草原抓第一隻魔寵吧。`, 4200);
   if (window.__bootScene) window.__bootScene.scene.start('Town');
 });
 
 // ---------------- 說明 ----------------
 $('btn-help').addEventListener('click', () => {
   openPanel('？ 冒險說明', `
-    <p>🎯 <b>目標</b>：在城南草原捕捉魔寵，回城鑑定牠們的成長值，養出屬於你的最強夥伴。</p>
-    <p>🚶 <b>移動</b>：方向鍵 / WASD，或左下角虛擬搖桿。靠近 NPC 按「互動」鈕（或 E 鍵）。</p>
-    <p>🌿 <b>遇敵</b>：草原上深綠色的草叢區裡走動會遇見野生魔寵。</p>
+    <p>🎯 <b>目標</b>：接公會任務、在城南草原捕捉魔寵，回城鑑定牠們的成長值，養出屬於你的最強夥伴。</p>
+    <p>🚶 <b>移動</b>：方向鍵 / WASD，或左下角虛擬搖桿。靠近 NPC 或告示牌按「互動」鈕（或 E 鍵）。</p>
+    <p>🌿 <b>遇敵</b>：草原上深綠色的草叢區裡走動會遇見野生魔寵（芽苞獸、岩背獸、風絨鳥、琥珀甲蟲）。</p>
     <p>⚔️ <b>戰鬥</b>：你和出戰寵各選一道指令，速度快者先出手。把敵人打得越殘、用契約珠越好抓；沉睡/麻痺還會再提高成功率。</p>
     <p>🔮 <b>契約珠</b>：在商店補給。捕捉率會即時顯示在戰鬥畫面上。</p>
     <p>🔍 <b>鑑定</b>：抓到的寵先是「未鑑定」，帶回城裡找鑑定師揭曉五維成長與評級！</p>
-    <p>🍳 <b>料理</b>：料理熟練度是獨立的，找料理師做飼料餵寵物，可以回復忠誠度。</p>`);
+    <p>🍳 <b>料理</b>：料理熟練度是獨立的，找料理師做飼料餵寵物，可以回復忠誠度。</p>
+    <p>🎵 <b>音效</b>：右上角按鈕可以開關音效與音樂。</p>`);
 });
 
-// ---------------- 寵物收藏盒 ----------------
+// ---------------- 寵物收藏盒 / 身分卡 ----------------
 function petCardHtml(p, opts) {
   opts = opts || {};
   const sp = SPECIES[p.species];
@@ -230,7 +454,7 @@ function petCardHtml(p, opts) {
     else acts += `<span style="align-self:center;color:#2e7d5b;font-weight:700">★ 出戰中</span>`;
     acts += `<button class="alt" data-act="card" data-uid="${p.uid}">身分卡</button>`;
   }
-  return `<div class="pet-item"><b>${sp.name}</b> ${isActive ? '⭐' : ''}${body}<div class="acts">${acts}</div></div>`;
+  return `<div class="pet-item"><img class="pet-thumb" src="assets/${sp.tex}.png" alt=""><b>${sp.name}</b> ${isActive ? '⭐' : ''}${body}<div class="acts">${acts}</div></div>`;
 }
 function openBox() {
   if (!S.pets.length) {
@@ -264,7 +488,8 @@ function showIdCard(p) {
        <p>五維成長：體質 ${p.growth.vit}｜力量 ${p.growth.pow}｜魔力 ${p.growth.mag}｜敏捷 ${p.growth.agi}｜防禦 ${p.growth.def}</p>
        <p>等級 Lv.${p.level}　HP 上限 ${st.maxHp}　忠誠 ${p.loyalty}</p>
        <p style="color:#8a6d3b">性格：${p.personality}</p>`;
-  openPanel('🪪 寵物身分卡', `<div class="idcard">${inner}</div>`);
+  const frameCls = p.appraised ? ' idcard-' + p.grade : '';
+  openPanel('🪪 寵物身分卡', `<div class="idcard${frameCls}"><img class="pet-thumb" src="assets/${sp.tex}.png" alt="">${inner}</div>`);
 }
 
 // ---------------- NPC：鑑定師 ----------------
@@ -275,7 +500,7 @@ function openAppraise() {
     return;
   }
   openPanel('🔍 鑑定師', `<p>「把抓到的魔寵交給我吧——鑑定一隻 <b>${PRICES.appraise} 金幣</b>，保證揭曉得清清楚楚！」</p>` +
-    targets.map(p => `<div class="pet-item"><b>${SPECIES[p.species].name}</b>（未鑑定）
+    targets.map(p => `<div class="pet-item"><img class="pet-thumb" src="assets/${SPECIES[p.species].tex}.png" alt=""><b>${SPECIES[p.species].name}</b>（未鑑定）
       <div class="acts"><button data-uid="${p.uid}">開始鑑定（${PRICES.appraise} 金幣）</button></div></div>`).join(''));
   $('panel-body').querySelectorAll('button[data-uid]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -304,9 +529,13 @@ function runAppraisal(p) {
   openPanel('🔍 鑑定中……', lines.map(l => `<div class="reveal-line">${l}</div>`).join('') +
     `<div class="row"><button class="btn" id="appraise-done" disabled>鑑定完成！</button></div>`);
   const els = $('panel-body').querySelectorAll('.reveal-line');
-  els.forEach((el, i) => setTimeout(() => el.classList.add('on'), 450 * (i + 1)));
+  els.forEach((el, i) => setTimeout(() => {
+    el.classList.add('on');
+    if (i === els.length - 1) AU.play('appraise'); else AU.play('click');
+  }, 450 * (i + 1)));
   setTimeout(() => {
     p.appraised = true;
+    S.stats.appraisals++;
     const st = petStats(p);
     if (p.currentHp === null || p.currentHp === undefined) p.currentHp = st.maxHp;
     if (!S.activeUid) S.activeUid = p.uid;
@@ -314,6 +543,7 @@ function runAppraisal(p) {
     const done = $('appraise-done');
     if (done) { done.disabled = false; done.addEventListener('click', () => showIdCard(p)); }
     toast('鑑定完成，身分卡已存入收藏盒！');
+    checkQuest();
   }, 450 * els.length + 300);
 }
 
@@ -329,33 +559,46 @@ function openShop() {
     </div>
     <p>目前金幣：<b>${S.gold}</b></p>
     <h3>收購魔寵</h3>
-    ${sellable.length ? sellable.map(p => `<div class="pet-item"><b>${SPECIES[p.species].name}</b> ${p.appraised ? `（${p.grade} 級）` : '（未鑑定）'} Lv.${p.level}
+    ${sellable.length ? sellable.map(p => `<div class="pet-item"><img class="pet-thumb" src="assets/${SPECIES[p.species].tex}.png" alt=""><b>${SPECIES[p.species].name}</b> ${p.appraised ? `（${p.grade} 級）` : '（未鑑定）'} Lv.${p.level}
       <div class="acts"><button class="alt" data-sell="${p.uid}">賣出 +${sellPrice(p)} 金幣</button></div></div>`).join('')
       : '<p>沒有可以賣出的魔寵（出戰中的夥伴不能賣）。</p>'}
   `);
   $('buy-orb').addEventListener('click', () => {
     if (S.gold < PRICES.orb) { toast('金幣不夠！'); return; }
-    S.gold -= PRICES.orb; S.orbs++; saveGame(); toast('買了 1 顆契約珠'); openShop();
+    S.gold -= PRICES.orb; S.orbs++; saveGame(); AU.play('coin'); toast('買了 1 顆契約珠'); openShop();
   });
   $('buy-potion').addEventListener('click', () => {
     if (S.gold < PRICES.potion) { toast('金幣不夠！'); return; }
-    S.gold -= PRICES.potion; S.potions++; saveGame(); toast('買了 1 瓶補血藥水'); openShop();
+    S.gold -= PRICES.potion; S.potions++; saveGame(); AU.play('coin'); toast('買了 1 瓶補血藥水'); openShop();
   });
   $('panel-body').querySelectorAll('button[data-sell]').forEach(btn => {
     btn.addEventListener('click', () => {
       const p = getPet(btn.dataset.sell);
       if (!p) return;
-      S.gold += sellPrice(p);
+      const price = sellPrice(p);
+      S.gold += price;
       S.pets = S.pets.filter(x => x.uid !== p.uid);
-      saveGame(); toast(`賣出 ${SPECIES[p.species].name}，金幣 +${sellPrice(p)}`); openShop();
+      saveGame(); AU.play('coin'); toast(`賣出 ${SPECIES[p.species].name}，金幣 +${price}`); openShop();
     });
   });
 }
 
-// ---------------- NPC：公會（重置職業） ----------------
+// ---------------- NPC：公會（任務 + 重置職業） ----------------
+function questListHtml() {
+  return QUESTS.map((q, i) => {
+    let cls, state;
+    if (i < S.questIdx) { cls = 'done'; state = `✅ 已完成（獎勵：${q.rewardText}）`; }
+    else if (i === S.questIdx) { cls = 'doing'; state = `🎯 進行中（${Math.min(q.cur(), q.target)}/${q.target}）獎勵：${q.rewardText}`; }
+    else { cls = 'locked'; state = '🔒 完成前一個任務後解鎖'; }
+    return `<div class="quest-item ${cls}"><b>任務${['一', '二', '三'][i]}「${q.name}」</b><br>${q.desc}<br>${state}</div>`;
+  }).join('');
+}
 function openGuild() {
   openPanel('🏛️ 冒險者公會', `
-    <p>「想換個職業重新開始嗎？支付 <b>${PRICES.jobReset} 金幣</b>就能重置職業，等級和夥伴都會保留。」</p>
+    <h3>📜 公會委託</h3>
+    ${questListHtml()}
+    <h3>🔄 重置職業</h3>
+    <p>「想換個職業重新開始嗎？支付 <b>${PRICES.jobReset} 金幣</b>就能重置職業，等級和夥伴都會保留（外觀不變）。」</p>
     <p>目前職業：<b>${JOBS[S.job].icon} ${JOBS[S.job].name}</b>　金幣：<b>${S.gold}</b></p>
     <div class="row">
       ${Object.keys(JOBS).filter(j => j !== S.job).map(j =>
@@ -387,7 +630,7 @@ function openCook() {
     if (S.gold < PRICES.feedMake) { toast('金幣不夠！'); return; }
     S.gold -= PRICES.feedMake; S.feeds++;
     S.cookExp += 25;
-    if (S.cookExp >= 100) { S.cookExp -= 100; S.cookLevel++; toast('🍳 料理熟練度提升到 Lv.' + S.cookLevel + '！'); }
+    if (S.cookExp >= 100) { S.cookExp -= 100; S.cookLevel++; AU.play('levelup'); toast('🍳 料理熟練度提升到 Lv.' + S.cookLevel + '！'); }
     saveGame(); openCook();
   });
   const feedBtn = $('cook-feed');
@@ -395,14 +638,14 @@ function openCook() {
     const p = activePet();
     if (!p || S.feeds <= 0) return;
     S.feeds--; p.loyalty = Math.min(100, p.loyalty + 15);
-    saveGame(); toast(`${SPECIES[p.species].name} 吃得很開心，忠誠提升到 ${p.loyalty}！`); openCook();
+    saveGame(); AU.play('heal'); toast(`${SPECIES[p.species].name} 吃得很開心，忠誠提升到 ${p.loyalty}！`); openCook();
   });
 }
 
 // ---------------- 重置存檔 ----------------
 $('btn-wipe').addEventListener('click', () => {
   openPanel('⚠️ 重置存檔', `<p>確定要刪掉目前的冒險紀錄、重新開始嗎？此動作無法復原。</p>
-    <div class="row"><button class="btn" id="wipe-yes" style="background:#c0392b">確定重置</button></div>`);
+    <div class="row"><button class="btn" id="wipe-yes" style="background:linear-gradient(180deg,#d84f3d,#c0392b);border-color:#7c241a;box-shadow:0 3px 0 #7c241a">確定重置</button></div>`);
   $('wipe-yes').addEventListener('click', () => {
     localStorage.removeItem(SAVE_KEY); location.reload();
   });
@@ -443,17 +686,55 @@ class BootScene extends Phaser.Scene {
     this.load.image('town', 'assets/town.webp');
     this.load.image('field', 'assets/field.webp');
     this.load.image('battle-bg', 'assets/battle-bg.webp');
-    this.load.image('hero', 'assets/hero.png');
+    // 6 名角色的角色表（4×4、每幀 400×400）
+    for (const k of Object.keys(CHARACTERS))
+      this.load.spritesheet('char-' + k, 'assets/' + CHARACTERS[k].file, { frameWidth: 400, frameHeight: 400 });
+    // NPC 專屬圖
+    this.load.image('npc-appraiser', 'assets/npc-appraiser.png');
+    this.load.image('npc-shop', 'assets/npc-shop.png');
+    this.load.image('npc-guild', 'assets/npc-guild.png');
+    this.load.image('npc-cook', 'assets/npc-cook.png');
+    // 地圖物件
+    for (const k of Object.keys(PROP_DEFS)) this.load.image(PROP_DEFS[k].tex, 'assets/' + PROP_DEFS[k].tex + '.png');
+    // 魔寵
     this.load.image('pet-sprout', 'assets/pet-sprout.png');
     this.load.image('pet-rock', 'assets/pet-rock.png');
+    this.load.image('pet-bird', 'assets/pet-bird.png');
+    this.load.image('pet-beetle', 'assets/pet-beetle.png');
   }
   create() {
     makeOrbTextures(this);
+    // 6 名角色 × 4 方向走路動畫（幀序：0-3 下、4-7 左、8-11 右、12-15 上）
+    const DIRS = { down: [0, 1, 2, 3], left: [4, 5, 6, 7], right: [8, 9, 10, 11], up: [12, 13, 14, 15] };
+    for (const k of Object.keys(CHARACTERS)) {
+      for (const d of Object.keys(DIRS)) {
+        this.anims.create({
+          key: `walk-${k}-${d}`,
+          frames: this.anims.generateFrameNumbers('char-' + k, { frames: DIRS[d] }),
+          frameRate: 10, repeat: -1
+        });
+      }
+    }
     window.__bootScene = this;
     if (S) this.scene.start(S.scene === 'Field' ? 'Field' : 'Town');
     else { uiOpen = true; $('overlay-create').classList.remove('hidden'); }
   }
 }
+
+// ---------------- 地圖物件定義 ----------------
+// w = 顯示寬度（高度依原圖比例）；col = 底部碰撞矩形 [寬, 高]，null = 無碰撞；flat = 平貼地面不參與深度排序
+const PROP_DEFS = {
+  tree:    { tex: 'prop-tree',    w: 175, col: [48, 16] },
+  pine:    { tex: 'prop-pine',    w: 108, col: [32, 14] },
+  sign:    { tex: 'prop-sign',    w: 64,  col: [30, 12] },
+  stall:   { tex: 'prop-stall',   w: 178, col: [150, 26] },
+  flowers: { tex: 'prop-flowers', w: 125, col: null, flat: true },
+  lamp:    { tex: 'prop-lamp',    w: 44,  col: [16, 10] },
+  fence:   { tex: 'prop-fence',   w: 118, col: [106, 10] },
+  barrel:  { tex: 'prop-barrel',  w: 54,  col: [44, 14] },
+  crate:   { tex: 'prop-crate',   w: 58,  col: [48, 16] },
+  well:    { tex: 'prop-well',    w: 100, col: [86, 22] }
+};
 
 // ---------------- 世界場景（主城 / 草原共用） ----------------
 const WORLD_W = 1792, WORLD_H = 1344;
@@ -463,6 +744,9 @@ class WorldScene extends Phaser.Scene {
     const cfg = this.cfg;
     this.transitioning = false;
     this.encAcc = 0; this.encNext = rand(2, 4);
+    this.facing = 'down';
+    window.__inWorld = true;
+    AU.startBgm();
     this.add.image(0, 0, cfg.tex).setOrigin(0, 0).setDepth(0);
     this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
     this.cameras.main.setBounds(0, 0, WORLD_W, WORLD_H);
@@ -475,40 +759,72 @@ class WorldScene extends Phaser.Scene {
       this.grassZones.push({ x1: x - w / 2, y1: y - h / 2, x2: x + w / 2, y2: y + h / 2 });
     });
 
-    // 碰撞區
+    // 背景建築/地形碰撞（已縮小到基座範圍）
     this.blockerZones = [];
-    cfg.blockers.forEach(([x, y, w, h]) => {
+    const addBlocker = (x, y, w, h) => {
       const z = this.add.zone(x, y, w, h);
       this.physics.add.existing(z, true);
       this.blockerZones.push(z);
+    };
+    cfg.blockers.forEach(([x, y, w, h]) => addBlocker(x, y, w, h));
+
+    // 地圖物件：底部錨點、depth = 基座 y（可走到樹後被遮）、碰撞只算底部小矩形
+    if (cfg.props) cfg.props.forEach(([key, x, y]) => {
+      const def = PROP_DEFS[key];
+      const img = this.add.image(x, y, def.tex).setOrigin(0.5, 1);
+      const fr = this.textures.getFrame(def.tex);
+      img.setDisplaySize(def.w, Math.round(def.w * fr.height / fr.width));
+      img.setDepth(def.flat ? 2 : y);
+      if (def.col) addBlocker(x, y - def.col[1] / 2, def.col[0], def.col[1]);
     });
 
-    // 主角
+    // 主角（角色表動畫）
     const sp = window.__spawn || cfg.defaultSpawn;
     window.__spawn = null;
-    this.player = this.physics.add.image(sp.x, sp.y, 'hero');
-    this.player.setDisplaySize(55, 90);
-    this.player.body.setSize(560, 330); this.player.body.setOffset(106, 925);
+    this.player = this.physics.add.sprite(sp.x, sp.y, 'char-' + S.charKey, IDLE_FRAME[this.facing]);
+    this.player.setDisplaySize(104, 104);
+    this.player.body.setSize(150, 80); this.player.body.setOffset(125, 315);
     this.player.setCollideWorldBounds(true);
-    this.player.setDepth(10);
-    this.baseScaleY = this.player.scaleY;
+    this.player.setDepth(sp.y + 46);
     this.blockerZones.forEach(z => this.physics.add.collider(this.player, z));
 
-    // NPC
-    this.npcList = [];
+    // 出戰寵跟隨
+    this.follower = null; this.folPos = null; this.trail = [];
+    const ap = activePet();
+    if (ap && (ap.currentHp === null || ap.currentHp === undefined || ap.currentHp > 0)) {
+      const f = this.add.image(sp.x - 34, sp.y + 18, SPECIES[ap.species].tex);
+      fitDisplay(f, 62, 62);
+      if (SPECIES[ap.species].tint) f.setTint(SPECIES[ap.species].tint);
+      f.setDepth(sp.y + 20);
+      this.follower = f;
+      this.folPos = { x: f.x, y: f.y };
+    }
+
+    // NPC（專屬圖 + 待機呼吸/浮動）與告示牌 → 可互動清單
+    this.interactables = [];
     if (cfg.npcs) cfg.npcs.forEach(n => {
-      const spr = this.physics.add.staticImage(n.x, n.y, 'hero');
-      spr.setDisplaySize(52, 84); spr.setTint(n.tint); spr.refreshBody(); spr.setDepth(9);
-      this.add.text(n.x, n.y - 62, n.name, { fontSize: '17px', color: '#fff', backgroundColor: 'rgba(20,32,24,.65)',
-        padding: { x: 7, y: 3 } }).setOrigin(0.5).setDepth(15);
+      const spr = this.physics.add.staticImage(n.x, n.y, n.tex);
+      spr.setOrigin(0.5, 1);
+      fitDisplay(spr, 120, 108);
+      spr.refreshBody();
+      spr.setDepth(n.y);
+      this.add.text(n.x, n.y - spr.displayHeight - 12, n.name, { fontSize: '17px', color: '#fff', backgroundColor: 'rgba(20,32,24,.65)',
+        padding: { x: 7, y: 3 } }).setOrigin(0.5).setDepth(5000);
       this.physics.add.collider(this.player, spr);
-      this.npcList.push(n);
+      this.tweens.add({ targets: spr, scaleY: spr.scaleY * 1.022, duration: rand(1300, 1800), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: spr, y: n.y - 2, duration: rand(1600, 2100), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.interactables.push({ x: n.x, y: n.y - 20, label: n.name,
+        action: () => startDialog(n.name, n.lines, n.open) });
+    });
+    if (cfg.signs) cfg.signs.forEach(sg => {
+      this.interactables.push({ x: sg.x, y: sg.y - 10, label: '告示牌',
+        action: () => startDialog('告示牌', sg.lines, null) });
     });
 
     // 出口
     cfg.exits.forEach(ex => {
       this.add.text(ex.lx, ex.ly, ex.label, { fontSize: '20px', color: '#ffffff', backgroundColor: 'rgba(20,60,30,.6)',
-        padding: { x: 9, y: 4 } }).setOrigin(0.5).setDepth(3);
+        padding: { x: 9, y: 4 } }).setOrigin(0.5).setDepth(5000);
       const z = this.add.zone(ex.x, ex.y, ex.w, ex.h);
       this.physics.add.existing(z, false);
       this.physics.add.overlap(this.player, z, () => this.goExit(ex));
@@ -549,26 +865,54 @@ class WorldScene extends Phaser.Scene {
     const SPEED = 255;
     this.player.setVelocity(vx * SPEED, vy * SPEED);
     const moving = len > 0.05;
+
+    // 角色表動畫：移動播對應方向走路動畫，靜止停在該方向第 1 幀
     if (moving) {
-      this.player.scaleY = this.baseScaleY * (1 + 0.05 * Math.sin(time * 0.022));
-      this.player.rotation = 0.035 * Math.sin(time * 0.011);
-      if (vx < -0.1) this.player.setFlipX(true);
-      else if (vx > 0.1) this.player.setFlipX(false);
-    } else {
-      this.player.scaleY = this.baseScaleY; this.player.rotation = 0;
+      let dir;
+      if (Math.abs(vx) > Math.abs(vy)) dir = vx < 0 ? 'left' : 'right';
+      else dir = vy < 0 ? 'up' : 'down';
+      this.facing = dir;
+      const key = `walk-${S.charKey}-${dir}`;
+      if (!this.player.anims.isPlaying || !this.player.anims.currentAnim || this.player.anims.currentAnim.key !== key)
+        this.player.play(key);
+    } else if (this.player.anims.isPlaying) {
+      this.player.stop();
+      this.player.setFrame(IDLE_FRAME[this.facing]);
+    }
+    this.player.setDepth(this.player.y + 46);
+
+    // 出戰寵跟隨：沿走過的路徑點延遲追蹤，移動時小跳
+    if (this.follower && this.folPos) {
+      this.trail.push({ x: this.player.x, y: this.player.y });
+      if (this.trail.length > 42) this.trail.shift();
+      const t = this.trail[0];
+      const dx = t.x - this.folPos.x, dy = t.y - this.folPos.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 320) { this.folPos.x = t.x; this.folPos.y = t.y; }
+      else { const k = Math.min(1, delta / 110); this.folPos.x += dx * k; this.folPos.y += dy * k; }
+      const hop = dist > 10 ? Math.abs(Math.sin(time * 0.016)) * 7 : 0;
+      this.follower.x = this.folPos.x;
+      this.follower.y = this.folPos.y - hop;
+      this.follower.setDepth(this.folPos.y + 26);
+      if (dx < -3) this.follower.setFlipX(true);
+      else if (dx > 3) this.follower.setFlipX(false);
     }
 
-    // NPC 互動偵測
+    // 互動偵測（NPC / 告示牌）
     let near = null;
-    if (this.npcList) for (const n of this.npcList) {
-      if (Phaser.Math.Distance.Between(this.player.x, this.player.y, n.x, n.y) < 100) { near = n; break; }
+    for (const it of this.interactables) {
+      if (Phaser.Math.Distance.Between(this.player.x, this.player.y, it.x, it.y) < 100) { near = it; break; }
     }
     const btn = $('btn-interact');
-    if (near && !uiOpen) {
-      btn.style.display = 'block'; btn.textContent = '互動・' + near.name;
-      interactTarget = near.fn;
-      if (Phaser.Input.Keyboard.JustDown(this.keys.E)) near.fn();
+    if (DLG.active) {
+      btn.style.display = 'block'; btn.textContent = '繼續 ▼';
+      interactTarget = null;
+    } else if (near && !uiOpen) {
+      btn.style.display = 'block'; btn.textContent = '互動・' + near.label;
+      interactTarget = near.action;
+      if (Phaser.Input.Keyboard.JustDown(this.keys.E)) near.action();
     } else { btn.style.display = 'none'; interactTarget = null; }
+    if (DLG.active && Phaser.Input.Keyboard.JustDown(this.keys.E)) advanceDialog();
 
     // 草叢遇敵
     if (this.cfg.isField && moving && !uiOpen && this.inGrass()) {
@@ -589,29 +933,49 @@ class WorldScene extends Phaser.Scene {
   }
 }
 
+// 主城碰撞（縮小至建築基座）
 const TOWN_BLOCKERS = [
-  [896, 190, 1792, 380],        // 北側建築群
-  [215, 560, 430, 380],         // 西側建築
-  [1570, 480, 440, 460],        // 東側建築
-  [896, 745, 330, 260],         // 中央噴泉
-  [580, 545, 230, 150],         // 西北攤位
-  [1150, 545, 260, 150],        // 東北攤位
-  [1240, 920, 260, 180],        // 東南攤位
-  [330, 640, 200, 160],         // 西側食攤
-  [330, 1010, 460, 230],        // 西南花圃
-  [1200, 1130, 360, 130]        // 南側樹籬
+  [896, 150, 1792, 300],        // 北側建築群基座
+  [200, 540, 400, 340],         // 西側建築
+  [1580, 470, 420, 420],        // 東側建築
+  [896, 735, 300, 230],         // 中央噴泉
+  [580, 540, 210, 130],         // 西北攤位
+  [1150, 540, 240, 130],        // 東北攤位
+  [1240, 915, 240, 160],        // 東南攤位
+  [330, 635, 180, 140],         // 西側食攤
+  [330, 1010, 380, 180],        // 西南花圃
+  [1200, 1125, 330, 110]        // 南側樹籬
+];
+const TOWN_PROPS = [
+  ['tree', 185, 1130], ['tree', 1655, 1120], ['pine', 90, 950], ['pine', 1705, 905],
+  ['stall', 580, 545], ['stall', 1150, 545],
+  ['sign', 782, 1262],
+  ['lamp', 700, 1095], ['lamp', 1095, 1095],
+  ['well', 1425, 890],
+  ['barrel', 392, 762], ['crate', 452, 782], ['barrel', 508, 766],
+  ['flowers', 430, 1060], ['flowers', 1330, 1030], ['flowers', 690, 880], ['flowers', 1080, 860],
+  ['fence', 742, 1305], ['fence', 1055, 1305]
 ];
 const TOWN_NPCS = [
-  { x: 896, y: 520, name: '鑑定師', tint: 0xbfd9ff, fn: () => openAppraise() },
-  { x: 450, y: 700, name: '商店老闆', tint: 0xffe1a8, fn: () => openShop() },
-  { x: 1300, y: 670, name: '公會職員', tint: 0xd6ffd0, fn: () => openGuild() },
-  { x: 1000, y: 1035, name: '料理師', tint: 0xffc7d9, fn: () => openCook() }
+  { x: 896, y: 520, tex: 'npc-appraiser', name: '鑑定師',
+    lines: ['把抓到的魔寵交給我，我能看透牠們的潛力。', '鑑定一隻 50 金幣，揭曉五維成長與評級，絕不藏私！'],
+    open: () => openAppraise() },
+  { x: 450, y: 700, tex: 'npc-shop', name: '商店老闆',
+    lines: ['歡迎光臨魔寵商店！契約珠、藥水都齊全。', '多抓的重複魔寵也可以賣給我，價格公道喔。'],
+    open: () => openShop() },
+  { x: 1300, y: 670, tex: 'npc-guild', name: '公會職員',
+    lines: ['冒險者公會歡迎你。委託都按順序發布，完成就有獎勵。', '想換職業的話，公會也能幫你辦理重置。'],
+    open: () => openGuild() },
+  { x: 1000, y: 1035, tex: 'npc-cook', name: '料理師',
+    lines: ['料理是獨立的修煉，跟職業無關，誰都能學！', '做份飼料餵你的夥伴，忠誠度會提升喔。'],
+    open: () => openCook() }
 ];
 class TownScene extends WorldScene {
   constructor() {
     super('Town');
     this.cfg = {
-      tex: 'town', isField: false, blockers: TOWN_BLOCKERS, npcs: TOWN_NPCS, grass: null,
+      tex: 'town', isField: false, blockers: TOWN_BLOCKERS, npcs: TOWN_NPCS, props: TOWN_PROPS, grass: null,
+      signs: [{ x: 782, y: 1262, lines: ['晨光城 — 往南是微風草原'] }],
       defaultSpawn: { x: 896, y: 980 },
       exits: [{ x: 900, y: 1322, w: 230, h: 48, to: 'Field', spawn: { x: 896, y: 280 }, label: '▼ 晨光草原', lx: 900, ly: 1272 }],
       onEnter: () => {
@@ -620,27 +984,36 @@ class TownScene extends WorldScene {
         S.hp = ps.maxHp; S.mp = ps.maxMp;
         S.pets.forEach(p => { p.currentHp = petStats(p).maxHp; });
         saveGame();
-        if (hurt) toast('回到晨光城休整，你和夥伴的 HP/MP 全回復了。');
+        if (hurt) { AU.play('heal'); toast('回到晨光城休整，你和夥伴的 HP/MP 全回復了。'); }
       }
     };
   }
 }
 
 const FIELD_BLOCKERS = [
-  [393, 90, 786, 180], [1403, 90, 778, 180],   // 北側丘陵（中間留出口）
-  [1470, 1070, 640, 540],                       // 東南池塘
-  [70, 420, 140, 520], [85, 1050, 170, 480],    // 西側樹叢
-  [1725, 520, 130, 620]                         // 東側樹叢
+  [393, 70, 786, 140], [1403, 70, 778, 140],   // 北側丘陵（中間留出口）
+  [1490, 1090, 600, 500],                       // 東南池塘
+  [65, 420, 110, 520], [80, 1050, 150, 480],    // 西側樹叢
+  [1730, 520, 110, 620]                         // 東側樹叢
 ];
 const FIELD_GRASS = [
   [330, 880, 520, 260], [1060, 470, 560, 260], [620, 1090, 560, 250],
   [1180, 720, 340, 140], [330, 1240, 460, 150]
 ];
+const FIELD_PROPS = [
+  ['sign', 1010, 330],
+  ['tree', 205, 320], ['tree', 1620, 330], ['tree', 180, 1230],
+  ['pine', 110, 720], ['pine', 1700, 760],
+  ['fence', 752, 175], ['fence', 1042, 175], ['fence', 520, 640], ['fence', 1290, 980],
+  ['flowers', 470, 855], ['flowers', 1120, 520], ['flowers', 700, 1125],
+  ['crate', 860, 1265], ['barrel', 918, 1280]
+];
 class FieldScene extends WorldScene {
   constructor() {
     super('Field');
     this.cfg = {
-      tex: 'field', isField: true, blockers: FIELD_BLOCKERS, npcs: null, grass: FIELD_GRASS,
+      tex: 'field', isField: true, blockers: FIELD_BLOCKERS, npcs: null, props: FIELD_PROPS, grass: FIELD_GRASS,
+      signs: [{ x: 1010, y: 330, lines: ['微風草原 — 草叢裡有野生的芽苞獸出沒'] }],
       defaultSpawn: { x: 896, y: 280 },
       exits: [{ x: 896, y: 105, w: 250, h: 60, to: 'Town', spawn: { x: 900, y: 1240 }, label: '▲ 晨光城', lx: 896, ly: 195 }]
     };
@@ -648,9 +1021,6 @@ class FieldScene extends WorldScene {
 }
 
 // ---------------- 戰鬥場景 ----------------
-const PET_SKILLS = { sprout: { name: '種子連彈', mul: 1.35 }, rock: { name: '岩殼衝擊', mul: 1.35 } };
-const WILD_GROWTH = { sprout: { vit: 6, pow: 5, mag: 6, agi: 9, def: 4 }, rock: { vit: 10, pow: 8, mag: 3, agi: 4, def: 10 } };
-
 class BattleScene extends Phaser.Scene {
   constructor() { super('Battle'); }
   bd(ms) { return ms / (this.speedMul || 1); }
@@ -658,16 +1028,18 @@ class BattleScene extends Phaser.Scene {
     this.returnScene = (data && data.returnScene) || 'Field';
     this.speedMul = 1; this.over = false; this.busy = false;
     window.__battle = this;
+    window.__inWorld = false;
+    AU.stopBgm();
 
     const bg = this.add.image(480, 320, 'battle-bg');
     bg.setScale(Math.max(960 / bg.width, 640 / bg.height)).setDepth(0);
 
-    // 敵人
-    const speciesKey = Math.random() < 0.55 ? 'sprout' : 'rock';
+    // 敵人（權重池抽選）
+    const speciesKey = pickSpecies();
     const eLv = Math.max(1, S.level + randi(-1, 2));
     const eStats = petStats({ growth: WILD_GROWTH[speciesKey], level: eLv });
     this.enemy = { species: speciesKey, level: eLv, maxHp: eStats.maxHp, hp: eStats.maxHp,
-                   atk: eStats.atk, def: eStats.def, spd: eStats.spd, status: null, statusTurns: 0, defending: false };
+                   atk: eStats.atk, def: eStats.def, spd: eStats.spd, status: null, statusTurns: 0, defending: false, shellTurns: 0 };
     // 我方
     const ps = playerStats();
     this.p = { hp: S.hp === null ? ps.maxHp : S.hp, mp: S.mp === null ? ps.maxMp : S.mp,
@@ -677,19 +1049,21 @@ class BattleScene extends Phaser.Scene {
     if (pet && (pet.currentHp === null || pet.currentHp === undefined || pet.currentHp > 0)) {
       const st = petStats(pet);
       this.petU = { ref: pet, hp: (pet.currentHp === null || pet.currentHp === undefined) ? st.maxHp : pet.currentHp,
-                    maxHp: st.maxHp, atk: st.atk, def: st.def, spd: st.spd, defending: false };
+                    maxHp: st.maxHp, atk: st.atk, def: st.def, spd: st.spd, defending: false, shellTurns: 0 };
     }
 
-    // 精靈圖
-    this.heroSpr = this.add.image(185, 320, 'hero'); this.heroSpr.setDisplaySize(126, 220).setDepth(5);
+    // 精靈圖（主角＝所選角色表的朝右幀）
+    this.heroSpr = this.add.sprite(185, 330, 'char-' + S.charKey, 8); fitDisplay(this.heroSpr, 195, 215); this.heroSpr.setDepth(5);
+    this.tweens.add({ targets: this.heroSpr, y: 324, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     if (this.petU) {
-      this.petSpr = this.add.image(350, 385, SPECIES[this.petU.ref.species].tex);
-      this.petSpr.setDisplaySize(150, 150).setDepth(5);
+      this.petSpr = this.add.image(355, 390, SPECIES[this.petU.ref.species].tex);
+      fitDisplay(this.petSpr, 175, 175); this.petSpr.setDepth(5);
       if (SPECIES[this.petU.ref.species].tint) this.petSpr.setTint(SPECIES[this.petU.ref.species].tint);
     }
     this.enemySpr = this.add.image(715, 300, SPECIES[speciesKey].tex);
-    this.enemySpr.setDisplaySize(290, 290).setDepth(5);
+    fitDisplay(this.enemySpr, 300, 300); this.enemySpr.setDepth(5);
     if (SPECIES[speciesKey].tint) this.enemySpr.setTint(SPECIES[speciesKey].tint);
+    this.enemyBase = { x: this.enemySpr.x, y: this.enemySpr.y, sx: this.enemySpr.scaleX, sy: this.enemySpr.scaleY };
 
     this.barG = this.add.graphics().setDepth(20);
     this.heroLabel = this.add.text(85, 158, '', { fontSize: '16px', color: '#fff', stroke: '#000', strokeThickness: 3 }).setDepth(21);
@@ -714,21 +1088,25 @@ class BattleScene extends Phaser.Scene {
   log(msg) { $('battle-log').innerHTML = msg; }
   drawBars() {
     const g = this.barG; g.clear();
-    const bar = (x, y, w, ratio, color) => {
-      g.fillStyle(0x000000, 0.55); g.fillRoundedRect(x - 3, y - 3, w + 6, 15, 5);
-      g.fillStyle(0x555555, 1); g.fillRoundedRect(x, y, w, 9, 4);
-      g.fillStyle(color, 1); g.fillRoundedRect(x, y, Math.max(0, w * ratio), 9, 4);
+    const bar = (x, y, w, ratio) => {
+      const r = Math.max(0, Math.min(1, ratio));
+      const top = r > 0.5 ? 0x9be15d : (r > 0.22 ? 0xffd76a : 0xff8a5e);
+      const bot = r > 0.5 ? 0x34a83e : (r > 0.22 ? 0xe09c1a : 0xd63a2a);
+      g.fillStyle(0x000000, 0.55); g.fillRoundedRect(x - 4, y - 4, w + 8, 17, 6);
+      g.fillStyle(0x3a3a3a, 1); g.fillRoundedRect(x, y, w, 10, 5);
+      if (r > 0) { g.fillGradientStyle(top, top, bot, bot, 1); g.fillRoundedRect(x, y, Math.max(6, w * r), 10, 5); }
+      g.lineStyle(1.5, 0xffffff, 0.75); g.strokeRoundedRect(x, y, w, 10, 5);
     };
-    const hpColor = r => r > 0.5 ? 0x57d95e : (r > 0.22 ? 0xffc93c : 0xff5a4e);
-    bar(85, 182, 200, this.p.hp / this.p.maxHp, hpColor(this.p.hp / this.p.maxHp));
-    this.heroLabel.setText(`${S.name} Lv.${S.level}　HP ${Math.max(0, this.p.hp)}/${this.p.maxHp}`);
+    bar(85, 184, 200, this.p.hp / this.p.maxHp);
+    this.heroLabel.setText(`${S.name} Lv.${S.level}　HP ${Math.max(0, this.p.hp)}/${this.p.maxHp}　MP ${Math.max(0, this.p.mp)}/${this.p.maxMp}`);
     if (this.petU) {
-      bar(255, 300, 180, this.petU.hp / this.petU.maxHp, hpColor(this.petU.hp / this.petU.maxHp));
+      bar(255, 302, 180, this.petU.hp / this.petU.maxHp);
       this.petLabel.setText(`${SPECIES[this.petU.ref.species].name} Lv.${this.petU.ref.level}　HP ${Math.max(0, this.petU.hp)}/${this.petU.maxHp}`);
     }
-    bar(600, 142, 230, this.enemy.hp / this.enemy.maxHp, hpColor(this.enemy.hp / this.enemy.maxHp));
+    bar(600, 144, 230, this.enemy.hp / this.enemy.maxHp);
     const st = this.enemy.status === 'sleep' ? ' 💤沉睡' : this.enemy.status === 'paralyze' ? ' ⚡麻痺' : '';
-    this.enemyLabel.setText(`${SPECIES[this.enemy.species].name} Lv.${this.enemy.level}　HP ${Math.max(0, this.enemy.hp)}/${this.enemy.maxHp}${st}`);
+    const sh = this.enemy.shellTurns > 0 ? ' 🛡️硬殼' : '';
+    this.enemyLabel.setText(`${SPECIES[this.enemy.species].name} Lv.${this.enemy.level}　HP ${Math.max(0, this.enemy.hp)}/${this.enemy.maxHp}${st}${sh}`);
   }
   captureNow() { return captureRate(this.enemy.species, this.enemy.hp / this.enemy.maxHp, this.enemy.status); }
   setCmds(buttons) {
@@ -753,7 +1131,7 @@ class BattleScene extends Phaser.Scene {
     this.playerCmd = cmd;
     if (this.petU && this.petU.hp > 0) {
       $('battle-info').textContent = `輪到 ${SPECIES[this.petU.ref.species].name} 下指令`;
-      const sk = PET_SKILLS[this.petU.ref.species];
+      const sk = SPECIES[this.petU.ref.species].skill;
       this.setCmds([
         { label: '⚔️ 攻擊', fn: () => { this.petCmd = { type: 'attack' }; this.executeRound(); } },
         { label: `✨ ${sk.name}`, fn: () => { this.petCmd = { type: 'skill' }; this.executeRound(); } },
@@ -763,10 +1141,11 @@ class BattleScene extends Phaser.Scene {
   }
   executeRound() {
     $('battle-cmds').innerHTML = ''; $('battle-info').textContent = '';
+    if (this.enemy.shellTurns > 0) this.enemy.shellTurns--;
+    if (this.petU && this.petU.shellTurns > 0) this.petU.shellTurns--;
     const acts = [];
     const pc = this.playerCmd;
     if (pc.type === 'flee') acts.push({ unit: 'player', cmd: pc, spd: 9999 });
-    else if (pc.type === 'capture') acts.push({ unit: 'player', cmd: pc, spd: this.p.spd });
     else acts.push({ unit: 'player', cmd: pc, spd: this.p.spd });
     if (this.petCmd && this.petU && this.petU.hp > 0) acts.push({ unit: 'pet', cmd: this.petCmd, spd: this.petU.spd });
     const eCmd = Math.random() < 0.25 ? { type: 'skill' } : { type: 'attack' };
@@ -792,11 +1171,14 @@ class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: spr, x: spr.x + dir * 46, duration: this.bd(130), yoyo: true, onComplete: back });
   }
   flashHit(spr) {
+    AU.play(spr === this.enemySpr ? 'hit' : 'hurt');
+    const prevScaleY = spr.scaleY;
     spr.setTintFill(0xff6b5e);
     this.time.delayedCall(this.bd(110), () => {
       spr.clearTint();
-      const sp = spr === this.enemySpr ? SPECIES[this.enemy.species] : (spr === this.petSpr ? SPECIES[this.petU.ref.species] : null);
+      const sp = spr === this.enemySpr ? SPECIES[this.enemy.species] : (spr === this.petSpr && this.petU ? SPECIES[this.petU.ref.species] : null);
       if (sp && sp.tint) spr.setTint(sp.tint);
+      spr.setScale(spr.scaleX, prevScaleY);
     });
   }
   dealDamage(target, rawAtk, mul) {
@@ -804,6 +1186,7 @@ class BattleScene extends Phaser.Scene {
     const tgt = target === 'enemy' ? this.enemy : target === 'player' ? this.p : this.petU;
     let dmg = Math.max(1, Math.round((rawAtk * mul - def * 0.55) * rand(0.9, 1.1)));
     if (tgt.defending) dmg = Math.max(1, Math.round(dmg * 0.5));
+    if (tgt.shellTurns > 0) dmg = Math.max(1, Math.round(dmg * 0.55));
     tgt.hp -= dmg;
     return dmg;
   }
@@ -823,14 +1206,28 @@ class BattleScene extends Phaser.Scene {
         if (Math.random() < 0.5) { this.log(`⚡ ${SPECIES[E.species].name} 麻痺了，動彈不得！`); this.drawBars(); return pause(650); }
       }
       const targetPet = PU && PU.hp > 0 && Math.random() < 0.4;
-      const mul = a.cmd.type === 'skill' ? 1.3 : 1.0;
       const tSpr = targetPet ? this.petSpr : this.heroSpr;
       const tName = targetPet ? SPECIES[PU.ref.species].name : S.name;
+      const eSkill = SPECIES[E.species].skill;
+      const isSkill = a.cmd.type === 'skill';
+      if (isSkill && eSkill.shell) {
+        // 琥珀甲蟲：硬殼衝撞——衝撞 + 披上硬殼
+        E.shellTurns = 2;
+        this.lunge(this.enemySpr, -1, () => {
+          const dmg = this.dealDamage(targetPet ? 'pet' : 'player', E.atk, eSkill.mul);
+          this.flashHit(tSpr);
+          this.dmgText(tSpr.x, tSpr.y - 130, '-' + dmg);
+          this.log(`${SPECIES[E.species].name} 使出「硬殼衝撞」，${tName} 受到 ${dmg} 點傷害，甲蟲披上了硬殼！`);
+          this.drawBars(); pause(620);
+        });
+        return;
+      }
+      const mul = isSkill ? Math.max(1.3, eSkill.mul) : 1.0;
       this.lunge(this.enemySpr, -1, () => {
         const dmg = this.dealDamage(targetPet ? 'pet' : 'player', E.atk, mul);
         this.flashHit(tSpr);
         this.dmgText(tSpr.x, tSpr.y - 130, '-' + dmg);
-        this.log(`${SPECIES[E.species].name} ${a.cmd.type === 'skill' ? '使出猛擊' : '攻擊'}，${tName} 受到 ${dmg} 點傷害！`);
+        this.log(`${SPECIES[E.species].name} ${isSkill ? '使出「' + eSkill.name + '」' : '攻擊'}，${tName} 受到 ${dmg} 點傷害！`);
         this.drawBars(); pause(620);
       });
       return;
@@ -838,13 +1235,14 @@ class BattleScene extends Phaser.Scene {
     if (a.unit === 'pet') {
       PU.defending = false;
       if (a.cmd.type === 'defend') { PU.defending = true; this.log(`${SPECIES[PU.ref.species].name} 擺出防禦姿態。`); return pause(450); }
-      const sk = PET_SKILLS[PU.ref.species];
+      const sk = SPECIES[PU.ref.species].skill;
       const mul = a.cmd.type === 'skill' ? sk.mul : 1.0;
+      if (a.cmd.type === 'skill' && sk.shell) PU.shellTurns = 2;
       this.lunge(this.petSpr, 1, () => {
         const dmg = this.dealDamage('enemy', PU.atk, mul);
         this.flashHit(this.enemySpr);
         this.dmgText(this.enemySpr.x, this.enemySpr.y - 160, '-' + dmg);
-        this.log(`${SPECIES[PU.ref.species].name} ${a.cmd.type === 'skill' ? '使出「' + sk.name + '」' : '攻擊'}，造成 ${dmg} 點傷害！`);
+        this.log(`${SPECIES[PU.ref.species].name} ${a.cmd.type === 'skill' ? '使出「' + sk.name + '」' + (sk.shell ? '，同時披上硬殼' : '') : '攻擊'}，造成 ${dmg} 點傷害！`);
         this.drawBars(); pause(620);
       });
       return;
@@ -864,6 +1262,7 @@ class BattleScene extends Phaser.Scene {
         S.potions--;
         const heal = Math.round(P.maxHp * 0.45);
         P.hp = Math.min(P.maxHp, P.hp + heal);
+        AU.play('heal');
         this.dmgText(this.heroSpr.x, this.heroSpr.y - 140, '+' + heal, '#57d95e');
         this.log(`🧪 使用補血藥水，回復 ${heal} 點 HP！`);
         this.drawBars(); saveGame(); return pause(620);
@@ -905,6 +1304,7 @@ class BattleScene extends Phaser.Scene {
     const E = this.enemy;
     if (S.orbs <= 0) { this.log('沒有契約珠了！'); return done(); }
     S.orbs--; saveGame();
+    AU.play('throw');
     const rate = this.captureNow();
     const success = Math.random() < rate;
     const lights = success ? 3 : randi(0, 2);
@@ -914,14 +1314,14 @@ class BattleScene extends Phaser.Scene {
     const segs = [];
     for (let i = 0; i < 3; i++) { const s = this.add.image(0, 0, 'orb-seg' + i).setAlpha(0.13); segs.push(s); orb.add(s); }
     orb.add(this.add.image(0, 0, 'orb-base'));
-    const ex = this.enemySpr.x, ey = this.enemySpr.y;
+    const ex = this.enemyBase.x, ey = this.enemyBase.y;
     const groundY = ey + 120;
 
     this.tweens.add({ targets: orb, x: ex, duration: this.bd(380), ease: 'Quad.easeOut' });
     this.tweens.add({ targets: orb, y: ey - 60, duration: this.bd(190), yoyo: true, ease: 'Sine.easeOut',
       onComplete: () => {
         // 吸入
-        this.tweens.add({ targets: this.enemySpr, x: ex, y: ey - 60, scaleX: 0.05, scaleY: 0.05, alpha: 0.4,
+        this.tweens.add({ targets: this.enemySpr, x: ex, y: ey - 60, scaleX: this.enemyBase.sx * 0.04, scaleY: this.enemyBase.sy * 0.04, alpha: 0.4,
           duration: this.bd(240), onComplete: () => {
             this.enemySpr.setVisible(false);
             this.tweens.add({ targets: orb, y: groundY, duration: this.bd(200), ease: 'Bounce.easeOut',
@@ -931,6 +1331,7 @@ class BattleScene extends Phaser.Scene {
   }
   shakeStep(orb, segs, step, lights, success, done) {
     if (step >= 3) return;
+    AU.play('shake');
     this.tweens.add({ targets: orb, rotation: 0.32, duration: this.bd(120), yoyo: true, repeat: 1, ease: 'Sine.easeInOut',
       onComplete: () => {
         orb.setRotation(0);
@@ -944,9 +1345,11 @@ class BattleScene extends Phaser.Scene {
           });
         } else {
           // 掙脫
+          AU.play('captureFail');
           this.enemySpr.setVisible(true);
-          this.tweens.add({ targets: this.enemySpr, x: this.enemySpr.x, y: 300, scaleX: 290 / this.enemySpr.width, scaleY: 290 / this.enemySpr.height, alpha: 1, duration: this.bd(10) });
-          this.enemySpr.setDisplaySize(290, 290); this.enemySpr.setAlpha(1); this.enemySpr.y = 300;
+          this.enemySpr.setPosition(this.enemyBase.x, this.enemyBase.y);
+          this.enemySpr.setScale(this.enemyBase.sx, this.enemyBase.sy);
+          this.enemySpr.setAlpha(1);
           orb.destroy();
           this.log(`💥 ${SPECIES[this.enemy.species].name} 掙脫了契約珠！`);
           this.drawBars();
@@ -955,6 +1358,7 @@ class BattleScene extends Phaser.Scene {
       }});
   }
   captureSuccess(orb, done) {
+    AU.play('captureOk');
     for (let i = 0; i < 10; i++) {
       const star = this.add.image(orb.x, orb.y, 'star').setDepth(35).setScale(rand(0.6, 1.3));
       const ang = (Math.PI * 2 / 10) * i;
@@ -972,9 +1376,11 @@ class BattleScene extends Phaser.Scene {
     const st = petStats(pet);
     pet.currentHp = Math.max(1, Math.round(st.maxHp * (this.enemy.hp / this.enemy.maxHp)));
     S.pets.push(pet);
+    S.stats.captures++;
     if (!S.activeUid) { S.activeUid = pet.uid; toast('第一隻夥伴加入，自動設為出戰寵！'); }
     S.exp += 5;
     this.syncHp(); saveGame();
+    checkQuest();
     this.over = true;
     orb.destroy();
     this.time.delayedCall(this.bd(1200), () => {
@@ -1001,6 +1407,7 @@ class BattleScene extends Phaser.Scene {
       const st = petStats(p); this.petU.maxHp = st.maxHp; this.petU.atk = st.atk; this.petU.def = st.def;
       p.loyalty = Math.min(100, p.loyalty + 2);
     }
+    if (msgs.length) AU.play('levelup');
     return msgs;
   }
   endRoundCheck() {
@@ -1011,8 +1418,10 @@ class BattleScene extends Phaser.Scene {
       const gold = randi(20, 40) + this.enemy.level * 8;
       const exp = 15 + this.enemy.level * 6;
       S.gold += gold;
+      S.stats.wins++;
       const lvMsgs = this.gainExp(exp);
       this.syncHp(); saveGame();
+      checkQuest();
       this.log(`🏆 戰鬥勝利！獲得 ${gold} 金幣、經驗 ${exp}。${lvMsgs.join(' ')}`);
       $('battle-info').textContent = '';
       this.setCmds([{ label: '🌿 返回草原', fn: () => this.finishTo('Field') }]);
@@ -1055,7 +1464,7 @@ $('btn-speed').addEventListener('click', () => {
 // ---------------- 啟動 ----------------
 S = loadGame();
 refreshHUD();
-if (S) { const ps = playerStats(); if (S.hp === null) S.hp = ps.maxHp; if (S.mp === null) S.mp = ps.maxMp; refreshHUD(); }
+if (S) { const ps = playerStats(); if (S.hp === null) S.hp = ps.maxHp; if (S.mp === null) S.mp = ps.maxMp; refreshHUD(); checkQuest(); }
 
 new Phaser.Game({
   type: Phaser.AUTO,
