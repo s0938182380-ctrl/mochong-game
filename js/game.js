@@ -491,7 +491,7 @@ function openPetStatus(uid) {
   const st = petStats(p);
   const curHp = p.currentHp === null || p.currentHp === undefined ? st.maxHp : Math.round(p.currentHp);
   const isActive = S.activeUid === p.uid;
-  const bar = (v, max, color) => `<span class="bar" style="width:110px"><span style="display:block;height:100%;width:${Math.max(0, Math.min(100, v / max * 100))}%;background:${color};border-radius:99px"></span></span>`;
+  const bar = (v, max, color) => `<span style="display:inline-block;width:110px;height:10px;background:#241a0e;border:1px solid rgba(0,0,0,.5);border-radius:99px;overflow:hidden;vertical-align:middle"><span style="display:block;height:100%;width:${Math.max(0, Math.min(100, v / max * 100))}%;background:${color}"></span></span>`;
   const g = p.growth;
   const growRow = p.appraised ? `
     <table class="stat-table">
@@ -548,7 +548,7 @@ function showIdCard(p) {
        <p>等級 Lv.${p.level}　HP 上限 ${st.maxHp}　忠誠 ${p.loyalty}</p>
        <p style="color:#8a6d3b">性格：${p.personality}</p>`;
   const frameCls = p.appraised ? ' idcard-' + p.grade : '';
-  openPanel('🪪 寵物身分卡', `<div class="idcard${frameCls}"><img class="pet-thumb" src="assets/${sp.tex}.png" alt="">${inner}</div>`);
+  openPanel('🪪 寵物身分卡', `<div class="idcard${frameCls}"><img class="pet-thumb${p.appraised ? '' : ' silhouette'}" src="assets/${sp.tex}.png" alt="">${inner}</div>`);
 }
 
 // ---------------- NPC：鑑定師 ----------------
@@ -624,18 +624,27 @@ function openTeleport(p) {
 // ---------------- NPC：商店 ----------------
 function openShop() {
   const sellable = S.pets.filter(p => p.uid !== S.activeUid);
+  const bagPets = S.pets.map(p => `<div class="bag-pet"><img src="assets/${SPECIES[p.species].tex}.png" alt=""><span><b>${SPECIES[p.species].name}</b> Lv.${p.level}${p.uid === S.activeUid ? ' ⭐出戰' : ''}${p.appraised ? `（${p.grade} 級）` : '（未鑑定）'}</span></div>`).join('');
   openPanel('🏪 魔寵商店', `
     <p>「歡迎光臨！契約珠和藥水都齊全，也高價收購你多抓的魔寵喔。」</p>
-    <h3>購買</h3>
-    <div class="row">
-      <button class="btn" id="buy-orb">🔮 契約珠（${PRICES.orb} 金幣）持有 ${S.orbs}</button>
-      <button class="btn" id="buy-potion">🧪 補血藥水（${PRICES.potion} 金幣）持有 ${S.potions}</button>
+    <div class="shop-cols">
+      <div class="shop-col">
+        <h3>🏪 商店商品</h3>
+        <div class="shop-item"><span>🔮 契約珠<br><b>${PRICES.orb} 金幣</b></span><button class="btn" id="buy-orb">購買</button></div>
+        <div class="shop-item"><span>🧪 補血藥水<br><b>${PRICES.potion} 金幣</b></span><button class="btn" id="buy-potion">購買</button></div>
+        <h3>💰 收購魔寵</h3>
+        ${sellable.length ? sellable.map(p => `<div class="pet-item"><img class="pet-thumb" src="assets/${SPECIES[p.species].tex}.png" alt=""><b>${SPECIES[p.species].name}</b> ${p.appraised ? `（${p.grade} 級）` : '（未鑑定）'} Lv.${p.level}
+          <div class="acts"><button class="alt" data-sell="${p.uid}">賣出 +${sellPrice(p)} 金幣</button></div></div>`).join('')
+          : '<p>沒有可以賣出的魔寵（出戰中的夥伴不能賣）。</p>'}
+      </div>
+      <div class="shop-col bag">
+        <h3>🎒 我的背包</h3>
+        <p>💰 金幣：<b>${S.gold}</b></p>
+        <p>🔮 契約珠 ×${S.orbs}　🧪 藥水 ×${S.potions}　🍖 飼料 ×${S.feeds}</p>
+        <h3>🐾 夥伴（${S.pets.length} 隻）</h3>
+        ${bagPets || '<p>還沒有夥伴。</p>'}
+      </div>
     </div>
-    <p>目前金幣：<b>${S.gold}</b></p>
-    <h3>收購魔寵</h3>
-    ${sellable.length ? sellable.map(p => `<div class="pet-item"><img class="pet-thumb" src="assets/${SPECIES[p.species].tex}.png" alt=""><b>${SPECIES[p.species].name}</b> ${p.appraised ? `（${p.grade} 級）` : '（未鑑定）'} Lv.${p.level}
-      <div class="acts"><button class="alt" data-sell="${p.uid}">賣出 +${sellPrice(p)} 金幣</button></div></div>`).join('')
-      : '<p>沒有可以賣出的魔寵（出戰中的夥伴不能賣）。</p>'}
   `);
   $('buy-orb').addEventListener('click', () => {
     if (S.gold < PRICES.orb) { toast('金幣不夠！'); return; }
