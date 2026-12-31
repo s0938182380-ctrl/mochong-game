@@ -848,6 +848,22 @@ class BootScene extends Phaser.Scene {
       pg.fillStyle(0x64d8ff, 1); pg.fillCircle(70, 70, 9);
       pg.generateTexture('tex-portal', 140, 140); pg.destroy();
     }
+    if (!this.textures.exists('tex-plaza-ring')) {
+      const zg = this.make.graphics({ x: 0, y: 0 }, false);
+      zg.lineStyle(7, 0x7a5a34, 0.9); zg.strokeCircle(240, 240, 226);
+      zg.lineStyle(3, 0x7a5a34, 0.75); zg.strokeCircle(240, 240, 208);
+      zg.lineStyle(3, 0x7a5a34, 0.75); zg.strokeCircle(240, 240, 150);
+      zg.fillStyle(0x8a6a3d, 0.95);
+      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; zg.fillCircle(240 + Math.cos(a) * 188, 240 + Math.sin(a) * 188, 9); }
+      zg.lineStyle(4, 0x7a5a34, 0.8);
+      for (let k = 0; k < 2; k++) {
+        zg.beginPath();
+        for (let i = 0; i <= 3; i++) { const a = -Math.PI / 2 + k * Math.PI / 3 + i * (Math.PI * 2 / 3); const px = 240 + Math.cos(a) * 148, py = 240 + Math.sin(a) * 148; if (i === 0) zg.moveTo(px, py); else zg.lineTo(px, py); }
+        zg.strokePath();
+      }
+      zg.fillStyle(0x8a6a3d, 0.9); zg.fillCircle(240, 240, 13);
+      zg.generateTexture('tex-plaza-ring', 480, 480); zg.destroy();
+    }
     if (!this.textures.exists('tex-dot')) {
       const dg = this.make.graphics({ x: 0, y: 0 }, false);
       dg.fillStyle(0xffffff, 1); dg.fillCircle(8, 8, 8); dg.generateTexture('tex-dot', 16, 16); dg.destroy();
@@ -895,7 +911,7 @@ class WorldScene extends Phaser.Scene {
     this.facing = 'down';
     window.__inWorld = true;
     window.__worldScene = this;
-    window.__minimap = { name: cfg.name, w: cfg.w, h: cfg.h, x: 0, y: 0,
+    window.__minimap = { name: this.scene.key === 'Town' ? '晨光城' : '微風草原', w: WORLD_W, h: WORLD_H, x: 0, y: 0,
       markers: [
         ...(cfg.npcs || []).map(n => ({ x: n.x, y: n.y, c: '#f0b429' })),
         ...(cfg.portals || []).map(p => ({ x: p.x, y: p.y, c: '#4fc3f7' })),
@@ -957,9 +973,9 @@ class WorldScene extends Phaser.Scene {
 
     // 主城廣場：契約紋陣（巨型法陣地磚，緩慢旋轉）
     if (this.scene.key === 'Town') {
-      const pr = this.add.image(896, 735, 'tex-portal').setDepth(1).setAlpha(0.15);
-      pr.setDisplaySize(620, 620);
-      this.tweens.add({ targets: pr, rotation: Math.PI * 2, duration: 120000, repeat: -1 });
+      const pr = this.add.image(896, 735, 'tex-plaza-ring').setDepth(1).setAlpha(0.55);
+      pr.setDisplaySize(660, 660);
+      this.tweens.add({ targets: pr, rotation: Math.PI * 2, duration: 180000, repeat: -1 });
     }
 
     // NPC（專屬圖 + 待機呼吸/浮動）與告示牌 → 可互動清單
