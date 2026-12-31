@@ -124,7 +124,7 @@ function defaultState(name, job, charKey) {
     name: name, job: job, charKey: charKey,
     level: 1, exp: 0,
     hp: null, mp: null,               // null = 滿
-    gold: 300, orbs: 5, potions: 2, feeds: 0, dex: [], seen: {},
+    gold: 300, orbs: 5, potions: 2, feeds: 0, ingredients: 0, dex: [], seen: {},
     cookLevel: 1, cookExp: 0,
     pets: [], activeUid: null,
     stats: { captures: 0, appraisals: 0, wins: 0 },
@@ -140,6 +140,7 @@ function migrateSave(d) {
   if (typeof d.stats.appraisals !== 'number') d.stats.appraisals = 0;
   if (typeof d.stats.wins !== 'number') d.stats.wins = 0;
   if (typeof d.questIdx !== 'number') d.questIdx = 0;
+  if (typeof d.ingredients !== 'number') d.ingredients = 0;
   if (!Array.isArray(d.dex)) d.dex = [...new Set((d.pets || []).map(p => p.species))];
   if (!d.seen || typeof d.seen !== 'object') d.seen = {};
   if (typeof d.muted !== 'boolean') d.muted = false;
@@ -659,7 +660,7 @@ function openShop() {
       <div class="shop-col bag">
         <h3>🎒 我的背包</h3>
         <p>💰 金幣：<b>${S.gold}</b></p>
-        <p>🔮 契約珠 ×${S.orbs}　🧪 藥水 ×${S.potions}　🍖 飼料 ×${S.feeds}</p>
+        <p>🔮 契約珠 ×${S.orbs}　🧪 藥水 ×${S.potions}　🍖 飼料 ×${S.feeds}　🌿 食材 ×${S.ingredients || 0}</p>
         <h3>🐾 夥伴（${S.pets.length} 隻）</h3>
         ${bagPets || '<p>還沒有夥伴。</p>'}
       </div>
@@ -721,9 +722,11 @@ function openCook() {
   const pet = activePet();
   openPanel('🍳 料理小屋', `
     <p>「料理是獨立的修煉喔——不管你是什麼職業，都能學做寵物飼料！」</p>
-    <p>料理熟練度 Lv.${S.cookLevel}（${S.cookExp}/100）　持有飼料：<b>${S.feeds}</b> 份</p>
+    <p>料理熟練度 Lv.${S.cookLevel}（${S.cookExp}/100）　持有飼料：<b>${S.feeds}</b> 份　食材：<b>${S.ingredients || 0}</b> 份</p>
+    <p style="font-size:12.5px;opacity:.85">🌿 食材在野外戰鬥勝利時有機會採到（草原是野菜、森林是螢光菇），用食材做飼料熟練度漲得比較快。</p>
     <div class="row">
       <button class="btn" id="cook-make">做一份飼料（${PRICES.feedMake} 金幣）</button>
+      <button class="btn" id="cook-make2" ${(S.ingredients || 0) > 0 ? '' : 'disabled'}>用食材做飼料（食材 ×1・熟練 +40）</button>
       <button class="btn sub" id="cook-feed" ${pet && S.feeds > 0 ? '' : 'disabled'}>餵出戰寵吃（忠誠 +15）</button>
     </div>
     ${pet ? `<p>出戰中：${SPECIES[pet.species].name}，目前忠誠 ${pet.loyalty}/100</p>` : '<p>你還沒有出戰寵物，先去抓一隻吧！</p>'}
@@ -732,6 +735,14 @@ function openCook() {
     if (S.gold < PRICES.feedMake) { toast('金幣不夠！'); return; }
     S.gold -= PRICES.feedMake; S.feeds++;
     S.cookExp += 25;
+    if (S.cookExp >= 100) { S.cookExp -= 100; S.cookLevel++; AU.play('levelup'); toast('🍳 料理熟練度提升到 Lv.' + S.cookLevel + '！'); }
+    saveGame(); openCook();
+  });
+  const make2Btn = $('cook-make2');
+  if (make2Btn) make2Btn.addEventListener('click', () => {
+    if ((S.ingredients || 0) <= 0) { toast('沒有食材！去野外打一場，勝利有機會採到。'); return; }
+    S.ingredients--; S.feeds++;
+    S.cookExp += 40;
     if (S.cookExp >= 100) { S.cookExp -= 100; S.cookLevel++; AU.play('levelup'); toast('🍳 料理熟練度提升到 Lv.' + S.cookLevel + '！'); }
     saveGame(); openCook();
   });
@@ -1040,6 +1051,7 @@ class WorldScene extends Phaser.Scene {
   constructor(key) { super(key); }
   create() {
     this.children.list.filter(o => o.texture && o.texture.key && o.texture.key.indexOf('fx-') === 0).forEach(o => o.destroy()); // v8.1 清上一場殘留特效物件
+    this.propList = [];
     const cfg = this.cfg;
     this.transitioning = false;
     this.encAcc = 0; this.encNext = rand(150, 280); this.lastPX = null; this.lastPY = null;
@@ -1081,6 +1093,7 @@ class WorldScene extends Phaser.Scene {
       const img = this.add.image(x, y, def.tex).setOrigin(0.5, 1);
       const fr = this.textures.getFrame(def.tex);
       img.setDisplaySize(def.w, Math.round(def.w * fr.height / fr.width));
+      if (!def.flat) (this.propList = this.propList || []).push({ x, y, w: def.w, h: img.displayHeight });
       img.setDepth(def.flat ? 2 : y);
       if (def.col) addBlocker(x, y - def.col[1] / 2, def.col[0], def.col[1]);
       // v7 生命感：影子、樹冠輕晃、蘑菇呼吸光、路燈光暈、噴泉與池塘閃光
@@ -1120,6 +1133,7 @@ class WorldScene extends Phaser.Scene {
     this.player.setCollideWorldBounds(true);
     this.player.setDepth(sp.y + 46);
     this.playerShadow = this.add.image(sp.x, sp.y + 42, 'tex-shadow').setDisplaySize(64, 19).setDepth(sp.y + 45).setAlpha(0.95);
+    this.occMark = this.add.text(sp.x, sp.y - 106, '▼', { fontSize: '16px', color: '#ffd75e', stroke: '#1a1206', strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(99999).setVisible(false);
     this.blockerZones.forEach(z => this.physics.add.collider(this.player, z));
 
     // 出戰寵跟隨
@@ -1212,6 +1226,20 @@ class WorldScene extends Phaser.Scene {
     return this.grassZones.some(g => x >= g.x1 && x <= g.x2 && y >= g.y1 && y <= g.y2);
   }
   update(time, delta) {
+    // P1-4：主角被高物遮擋 → 半透明＋頭頂標記，不再整個人消失
+    if (this.player && this.propList) {
+      const px = this.player.x, feetY = this.player.y + 46;
+      let occ = false;
+      for (const pr of this.propList) {
+        if (pr.h >= 85 && Math.abs(px - pr.x) < pr.w * 0.44 && feetY < pr.y - 4 && feetY > pr.y - pr.h * 0.95) { occ = true; break; }
+      }
+      const targetA = occ ? 0.5 : 1;
+      this.player.alpha += (targetA - this.player.alpha) * 0.25;
+      if (this.occMark) {
+        this.occMark.setVisible(occ);
+        if (occ) this.occMark.setPosition(px, this.player.y - 104 + Math.sin(time / 280) * 3);
+      }
+    }
     if (!this.player || this.transitioning) return;
     let vx = 0, vy = 0;
     if (!uiOpen) {
@@ -2206,10 +2234,15 @@ class BattleScene extends Phaser.Scene {
       this.over = true; this.syncHp();
       S.gold += this.loot.gold;
       S.stats.wins++;
+      let dropMsg = '';
+      if ((this.returnScene === 'Field' || this.returnScene === 'Forest') && Math.random() < 0.4) {
+        S.ingredients = (S.ingredients || 0) + 1;
+        dropMsg = ` 🌿 採到食材「${this.returnScene === 'Forest' ? '螢光菇' : '野菜'}」×1！`;
+      }
       const lvMsgs = this.loot.exp > 0 ? this.gainExp(this.loot.exp) : [];
       this.syncHp(); saveGame();
       checkQuest();
-      this.log(`🏆 戰鬥勝利！獲得 ${this.loot.gold} 金幣、經驗 ${this.loot.exp}。${lvMsgs.join(' ')}`);
+      this.log(`🏆 戰鬥勝利！獲得 ${this.loot.gold} 金幣、經驗 ${this.loot.exp}。${lvMsgs.join(' ')}${dropMsg}`);
       $('battle-info').textContent = '';
       this.setCmds([{ label: '🌿 回到' + (this.returnScene === 'Forest' ? '螢光森林' : '微風草原'), fn: () => this.finishTo(this.returnScene) }]);
       return;
