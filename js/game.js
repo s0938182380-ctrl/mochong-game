@@ -743,7 +743,7 @@ class WorldScene extends Phaser.Scene {
   create() {
     const cfg = this.cfg;
     this.transitioning = false;
-    this.encAcc = 0; this.encNext = rand(2, 4);
+    this.encAcc = 0; this.encNext = rand(150, 280); this.lastPX = null; this.lastPY = null;
     this.facing = 'down';
     window.__inWorld = true;
     AU.startBgm();
@@ -847,7 +847,7 @@ class WorldScene extends Phaser.Scene {
   }
   inGrass() {
     if (!this.grassZones.length) return false;
-    const x = this.player.x, y = this.player.y;
+    const x = this.player.x, y = this.player.y + 38;
     return this.grassZones.some(g => x >= g.x1 && x <= g.x2 && y >= g.y1 && y <= g.y2);
   }
   update(time, delta) {
@@ -914,21 +914,24 @@ class WorldScene extends Phaser.Scene {
     } else { btn.style.display = 'none'; interactTarget = null; }
     if (DLG.active && Phaser.Input.Keyboard.JustDown(this.keys.E)) advanceDialog();
 
-    // 草叢遇敵
-    if (this.cfg.isField && moving && !uiOpen && this.inGrass()) {
-      this.encAcc += delta / 1000;
-      if (this.encAcc >= this.encNext) {
-        this.encAcc = 0; this.encNext = rand(2, 4);
-        this.transitioning = true;
-        window.__spawn = { x: this.player.x, y: this.player.y };
-        S.scene = 'Field'; saveGame();
-        this.cameras.main.flash(180, 255, 255, 255);
-        this.time.delayedCall(200, () => {
-          this.scene.start('Battle', { returnScene: 'Field' });
-        });
+    // 草叢遇敵（以草叢內步行距離計：走滿約 150–280px 觸發一場，離開草叢不倒扣）
+    if (this.cfg.isField) {
+      const stepDist = (this.lastPX === null) ? 0 :
+        Math.hypot(this.player.x - this.lastPX, this.player.y - this.lastPY);
+      if (moving && !uiOpen && this.inGrass()) {
+        this.encAcc += stepDist;
+        if (this.encAcc >= this.encNext) {
+          this.encAcc = 0; this.encNext = rand(150, 280);
+          this.transitioning = true;
+          window.__spawn = { x: this.player.x, y: this.player.y };
+          S.scene = 'Field'; saveGame();
+          this.cameras.main.flash(180, 255, 255, 255);
+          this.time.delayedCall(200, () => {
+            this.scene.start('Battle', { returnScene: 'Field' });
+          });
+        }
       }
-    } else if (this.cfg.isField) {
-      this.encAcc = Math.max(0, this.encAcc - delta / 2000);
+      this.lastPX = this.player.x; this.lastPY = this.player.y;
     }
   }
 }
