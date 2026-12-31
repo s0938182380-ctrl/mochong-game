@@ -1117,7 +1117,7 @@ class WorldScene extends Phaser.Scene {
     });
 
     // 主角（角色表動畫）
-    const sp = window.__spawn || cfg.defaultSpawn;
+    const sp = window.__spawn || (S.pos && S.pos.s === this.scene.key ? S.pos : null) || cfg.defaultSpawn;
     window.__spawn = null;
     this.player = this.physics.add.sprite(sp.x, sp.y, 'char-' + S.charKey, IDLE_FRAME[this.facing]);
     this.player.setDisplaySize(104, 104);
@@ -1278,6 +1278,13 @@ class WorldScene extends Phaser.Scene {
     } else { btn.style.display = 'none'; interactTarget = null; }
     if (DLG.active && Phaser.Input.Keyboard.JustDown(this.keys.E)) advanceDialog();
 
+    // 位置保存（重載回到原地，每 1.5 秒一次）
+    if (!this._posT || time > this._posT) {
+      this._posT = time + 1500;
+      S.pos = { s: this.scene.key, x: Math.round(this.player.x), y: Math.round(this.player.y) };
+      saveGame();
+    }
+
     // 草叢遇敵（以草叢內步行距離計：走滿約 150–280px 觸發一場，離開草叢不倒扣）
     if (this.cfg.isField) {
       const stepDist = (this.lastPX === null) ? 0 :
@@ -1392,9 +1399,6 @@ class FieldScene extends WorldScene {
 }
 
 const FOREST_BLOCKERS = [
-  [896, 55, 1792, 110], [896, 1289, 1792, 110],           // 北側、南側密林
-  [1737, 672, 110, 1344],                                  // 東側密林
-  [55, 330, 110, 660], [55, 1150, 110, 390],               // 西側密林（中段留小徑）
   [1470, 1150, 560, 330],                                  // 東南螢光池塘
   [300, 240, 260, 130], [1500, 260, 300, 140]              // 內側樹叢
 ];
