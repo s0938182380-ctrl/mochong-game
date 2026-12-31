@@ -1091,22 +1091,24 @@ class WorldScene extends Phaser.Scene {
         this.add.image(x, y - 2, 'tex-shadow').setDisplaySize(sw, Math.round(sw * 0.30)).setDepth(2).setAlpha(0.9);
       }
       if (key === 'tree' || key === 'pine')
-        this.tweens.add({ targets: img, angle: (key === 'tree' ? 0.9 : 0.6), duration: rand(2300, 3600), yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: rand(0, 1500) });
-      if (key === 'shrooms')
-        this.tweens.add({ targets: img, alpha: 0.8, duration: rand(1500, 2100), yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: rand(0, 900) });
+        this.tweens.add({ targets: img, angle: (key === 'tree' ? 1.7 : 1.2), duration: rand(2100, 3200), yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: rand(0, 1500) });
+      if (key === 'shrooms') {
+        this.tweens.add({ targets: img, alpha: 0.58, duration: rand(1400, 1900), yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: rand(0, 900) });
+        this.tweens.add({ targets: img, scaleX: img.scaleX * 1.05, scaleY: img.scaleY * 1.05, duration: rand(1700, 2300), yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: rand(0, 700) });
+      }
       if (key === 'lamp') {
         const g = this.add.image(x, y - 118, 'tex-dot').setTint(0xffd9a0).setDepth(3).setAlpha(0.13);
         g.setDisplaySize(105, 105);
         this.tweens.add({ targets: g, alpha: 0.21, duration: rand(700, 1200), yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: rand(0, 600) });
       }
-      if (key === 'fountain') for (let i = 0; i < 6; i++) {
+      if (key === 'fountain') for (let i = 0; i < 8; i++) {
         const spk = this.add.image(x + rand(-52, 52), y - rand(120, 190), 'tex-dot').setTint(0xcfeeff).setDepth(y + 2).setAlpha(0);
-        spk.setDisplaySize(9, 9);
+        spk.setDisplaySize(13, 13);
         this.tweens.add({ targets: spk, y: '-=' + rand(14, 30), alpha: 0.95, duration: rand(900, 1500), yoyo: true, repeat: -1, delay: rand(0, 1600), ease: 'Sine.easeOut' });
       }
-      if (key === 'pond') for (let i = 0; i < 5; i++) {
+      if (key === 'pond') for (let i = 0; i < 7; i++) {
         const spk = this.add.image(x + rand(-175, 175), y - rand(95, 300), 'tex-dot').setTint(0xeafcff).setDepth(3).setAlpha(0);
-        spk.setDisplaySize(rand(6, 11), rand(6, 11));
+        spk.setDisplaySize(rand(9, 15), rand(9, 15));
         this.tweens.add({ targets: spk, alpha: 0.9, duration: rand(800, 1500), yoyo: true, repeat: -1, delay: rand(0, 1800), ease: 'Sine.easeInOut' });
       }
     });
@@ -1468,7 +1470,7 @@ class BattleScene extends Phaser.Scene {
     }
     this.heroSpr = this.add.sprite(735, 400, 'char-' + S.charKey, 4); fitDisplay(this.heroSpr, 195, 215); this.heroSpr.setDepth(5);
     this.p.spr = this.heroSpr;
-    this.tweens.add({ targets: this.heroSpr, y: 394, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: this.heroSpr, y: 391, duration: 1150, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     if (this.petU) {
       this.petSpr = this.add.image(568, 458, SPECIES[this.petU.ref.species].tex);
       fitDisplay(this.petSpr, 170, 170); this.petSpr.setDepth(5);
@@ -1496,12 +1498,12 @@ class BattleScene extends Phaser.Scene {
     }
 
     // v7：腳下陰影（紙片感主因）＋敵方待機浮動
-    const shadow = (x, y, w) => { const sh = this.add.image(x, y, 'tex-shadow').setDepth(1); sh.setDisplaySize(w, Math.round(w * 0.27)); };
+    const shadow = (x, y, w) => { for (let i = 0; i < 2; i++) { const sh = this.add.image(x, y, 'tex-shadow').setDepth(1); sh.setDisplaySize(w, Math.round(w * 0.27)); } };
     this.enemies.forEach(e => shadow(e.spr.x, e.spr.y + 96, 195));
     shadow(this.heroSpr.x, this.heroSpr.y + 100, 125);
     if (this.petU) shadow(this.petSpr.x, this.petSpr.y + 76, 110);
-    this.enemies.forEach((e, i) => this.tweens.add({ targets: e.spr, y: e.base.y - 4, duration: 1150 + i * 180, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }));
-    if (this.petU) this.tweens.add({ targets: this.petSpr, y: 452, duration: 1250, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.enemies.forEach((e, i) => this.tweens.add({ targets: e.spr, y: e.base.y - 9, duration: 950 + i * 150, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }));
+    if (this.petU) this.tweens.add({ targets: this.petSpr, y: 449, duration: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
     // ----- 腳下站位光圈 -----
     const ring = (x, y, w, tint) => {
