@@ -823,6 +823,7 @@ function openItems() {
     <p>🧪 <b>補血藥水</b> ×${S.potions}：回復 45% HP（目前 HP ${curHp}/${ps.maxHp}）</p>
     <div class="row"><button class="btn" id="use-potion" ${S.potions <= 0 || curHp >= ps.maxHp ? 'disabled' : ''}>🧪 使用藥水</button></div>
     <p>🍖 <b>寵物飼料</b> ×${S.feeds}：找料理師製作，在料理介面餵寵物提升忠誠。</p>
+    <p>🌿 <b>食材</b> ×${S.ingredients || 0}：野外戰鬥勝利時採到（草原野菜／森林螢光菇），找料理師做成飼料。</p>
     <p>💰 金幣：${S.gold}</p>`);
   const btn = $('use-potion');
   if (btn) btn.addEventListener('click', () => {
