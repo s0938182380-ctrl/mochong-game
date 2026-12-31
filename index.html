@@ -1,4 +1,6 @@
-
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>魔寵大陸</title>
@@ -9,52 +11,119 @@
   #game-container canvas { display:block; margin:0 auto; }
 
   /* ---------- HUD ---------- */
-  #hud { position:fixed; top:8px; left:8px; z-index:30; background:rgba(20,32,24,.82); color:#f3ead2;
+  #hud { position:fixed; top:8px; left:8px; z-index:30; color:#f3ead2;
+         background:linear-gradient(160deg, rgba(52,40,24,.93), rgba(34,26,15,.93));
          border:2px solid #c9a959; border-radius:12px; padding:8px 12px; font-size:13px; line-height:1.5;
-         min-width:190px; backdrop-filter:blur(2px); }
+         min-width:230px; box-shadow:0 4px 14px rgba(0,0,0,.45), inset 0 0 0 1px rgba(0,0,0,.35); backdrop-filter:blur(2px); }
+  .hud-top { display:flex; gap:10px; align-items:flex-start; }
+  #hud-avatar { width:52px; height:52px; flex:0 0 52px; border-radius:10px; border:2px solid #c9a959;
+                background-color:#2e5339; background-repeat:no-repeat; background-size:400% 400%; background-position:0% 0%;
+                box-shadow:inset 0 0 0 2px rgba(0,0,0,.3); }
+  .hud-main { flex:1; min-width:160px; }
   #hud .hud-name { font-size:15px; font-weight:700; color:#ffd75e; }
-  #hud .bar { width:150px; height:9px; background:#3a3a3a; border-radius:5px; overflow:hidden; display:inline-block; vertical-align:middle; }
-  #hud .bar > div { height:100%; background:linear-gradient(90deg,#57d95e,#9be15d); transition:width .3s; }
-  #hud .bar.mp > div { background:linear-gradient(90deg,#4aa8ff,#7fd0ff); }
-  #hud button { margin-top:5px; margin-right:5px; background:#2e5339; color:#ffe9a8; border:1px solid #c9a959;
-                border-radius:8px; padding:4px 10px; font-size:13px; cursor:pointer; }
-  #hud button:active { background:#3f704d; }
-  #hud .mini { font-size:11px; color:#bdb49a; background:none; border:none; text-decoration:underline; padding:0; margin:0; cursor:pointer; }
+  #hud .bar { width:132px; height:11px; background:#241a0e; border:1px solid rgba(0,0,0,.6); border-radius:6px; overflow:hidden; display:inline-block; vertical-align:middle; }
+  #hud .bar > div { height:100%; background:linear-gradient(180deg,#9be15d,#57d95e 55%,#34a83e); transition:width .3s; }
+  #hud .bar.mp > div { background:linear-gradient(180deg,#7fd0ff,#4aa8ff 55%,#2b78d6); }
+  #hud-quest { margin-top:4px; padding:3px 8px; background:rgba(201,169,89,.16); border:1px solid rgba(201,169,89,.55);
+               border-radius:8px; color:#ffe9a8; font-size:12px; }
+  #hud button { margin-top:5px; margin-right:5px; color:#ffe9a8; cursor:pointer; font-size:13px;
+                background:linear-gradient(180deg,#3f704d,#2e5339); border:1px solid #c9a959; border-radius:8px;
+                padding:4px 10px; box-shadow:0 2px 0 #1c3524; transition:all .08s; }
+  #hud button:hover { filter:brightness(1.12); }
+  #hud button:active { transform:translateY(2px); box-shadow:0 0 0 #1c3524; }
+  #hud .mini { font-size:11px; color:#bdb49a; background:none; border:none; box-shadow:none; text-decoration:underline; padding:0; margin:4px 0 0; cursor:pointer; }
+
+  /* ---------- 靜音鈕 ---------- */
+  #btn-mute { position:fixed; top:10px; right:12px; z-index:60; width:42px; height:42px; border-radius:50%;
+              background:linear-gradient(180deg,#8a6d3b,#6d5427); color:#ffeec2; border:2px solid #c9a959;
+              font-size:19px; cursor:pointer; box-shadow:0 3px 0 #4a3814, 0 5px 10px rgba(0,0,0,.35); }
+  #btn-mute:active { transform:translateY(2px); box-shadow:0 1px 0 #4a3814; }
 
   /* ---------- Panels / modal ---------- */
   .overlay { position:fixed; inset:0; z-index:50; background:rgba(8,14,10,.62); display:flex; align-items:center; justify-content:center; padding:12px; }
   .overlay.hidden { display:none; }
-  .panel { background:#fdf6e0; color:#33302a; border:3px solid #8a6d3b; border-radius:16px; max-width:520px; width:100%;
-           max-height:88vh; overflow-y:auto; padding:18px 20px; box-shadow:0 10px 40px rgba(0,0,0,.5); }
-  .panel h2 { color:#7a5a1e; font-size:20px; margin-bottom:10px; text-align:center; }
-  .panel h3 { color:#7a5a1e; font-size:16px; margin:12px 0 6px; }
-  .panel p { font-size:14px; line-height:1.6; margin:6px 0; }
-  .panel .row { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0; }
-  .btn { background:#2e7d5b; color:#fff; border:none; border-radius:10px; padding:9px 16px; font-size:15px; cursor:pointer; flex:1; min-width:100px; }
-  .btn:active { filter:brightness(1.2); }
-  .btn.sub { background:#8a6d3b; }
-  .btn.gray { background:#777; }
-  .btn:disabled { background:#bbb; cursor:not-allowed; }
-  .job-card { border:2px solid #cbb26a; border-radius:12px; padding:10px 12px; flex:1; min-width:130px; cursor:pointer; background:#fffdf4; }
-  .job-card.sel { border-color:#2e7d5b; background:#e6f4e4; box-shadow:0 0 0 2px #2e7d5b inset; }
-  .job-card b { font-size:16px; color:#5d4712; }
-  .job-card span { display:block; font-size:12px; color:#666; margin-top:4px; line-height:1.5; }
-  input[type=text] { width:100%; padding:10px; font-size:16px; border:2px solid #cbb26a; border-radius:10px; margin:6px 0 10px; background:#fff; }
-  .pet-item { border:2px solid #d8c690; border-radius:12px; padding:8px 10px; margin:7px 0; background:#fffdf4; font-size:14px; line-height:1.55; }
-  .pet-item .acts { margin-top:6px; display:flex; gap:6px; flex-wrap:wrap; }
-  .pet-item .acts button { flex:0 1 auto; padding:5px 12px; font-size:13px; border-radius:8px; border:none; background:#2e7d5b; color:#fff; cursor:pointer; }
-  .pet-item .acts button.alt { background:#8a6d3b; }
+  .panel { color:#33302a; border:3px solid #7c5a2e; border-radius:16px; max-width:560px; width:100%;
+           max-height:88vh; overflow-y:auto; padding:18px 20px;
+           background:linear-gradient(165deg,#fff8e1,#fdeed3);
+           box-shadow:inset 0 0 0 2px #d9b878, inset 0 0 34px rgba(160,120,50,.18), 0 12px 44px rgba(0,0,0,.55); }
+  .panel h2 { background:linear-gradient(180deg,#9a7440,#7c5a2e); color:#ffeec2; font-size:20px; text-align:center;
+              margin:-18px -20px 14px; padding:11px 14px; border-radius:12px 12px 0 0; letter-spacing:3px;
+              text-shadow:0 1px 2px rgba(0,0,0,.45); border-bottom:3px solid #5d441f; }
+  .panel h3 { color:#7a5a1e; font-size:16px; margin:14px 0 6px; border-bottom:2px dashed #d9b878; padding-bottom:3px; }
+  .panel p { font-size:14px; line-height:1.65; margin:6px 0; }
+  .panel .row { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
+  .btn { background:linear-gradient(180deg,#3f9e6b,#2e7d5b); color:#fff; border:1px solid #1e563d; border-radius:10px;
+         padding:9px 16px; font-size:15px; cursor:pointer; flex:1; min-width:100px;
+         box-shadow:0 3px 0 #1e563d, 0 5px 10px rgba(0,0,0,.22); transition:all .08s; text-shadow:0 1px 1px rgba(0,0,0,.3); }
+  .btn:hover { filter:brightness(1.09); }
+  .btn:active { transform:translateY(2px); box-shadow:0 1px 0 #1e563d; filter:brightness(1.12); }
+  .btn.sub { background:linear-gradient(180deg,#a67c44,#8a6d3b); border-color:#5d441f; box-shadow:0 3px 0 #5d441f, 0 5px 10px rgba(0,0,0,.22); }
+  .btn.sub:active { box-shadow:0 1px 0 #5d441f; }
+  .btn.gray { background:linear-gradient(180deg,#8d8d8d,#6f6f6f); border-color:#4c4c4c; box-shadow:0 3px 0 #4c4c4c, 0 5px 10px rgba(0,0,0,.22); }
+  .btn.gray:active { box-shadow:0 1px 0 #4c4c4c; }
+  .btn:disabled { background:linear-gradient(180deg,#c4c4c4,#a9a9a9); border-color:#888; box-shadow:0 3px 0 #888; cursor:not-allowed; transform:none; }
+  input[type=text] { width:100%; padding:10px; font-size:16px; border:2px solid #cbb26a; border-radius:10px; margin:6px 0 10px; background:#fffdf6;
+                     box-shadow:inset 0 2px 5px rgba(120,90,40,.15); }
+  input[type=text]:focus { outline:none; border-color:#2e7d5b; box-shadow:inset 0 2px 5px rgba(120,90,40,.15), 0 0 0 2px rgba(46,125,91,.35); }
+
+  /* ---------- 創角：角色卡 ---------- */
+  .char-card { border:3px solid #cbb26a; border-radius:14px; padding:8px 8px 10px; flex:1 1 29%; min-width:128px; cursor:pointer;
+               background:linear-gradient(170deg,#fffdf4,#fdf3d8); text-align:center; transition:all .12s;
+               box-shadow:0 3px 8px rgba(120,90,40,.18); }
+  .char-card:hover { transform:translateY(-3px); border-color:#a67c44; box-shadow:0 7px 14px rgba(120,90,40,.28); }
+  .char-card.sel { border-color:#2e7d5b; background:linear-gradient(170deg,#eef8ec,#dff0da); box-shadow:0 0 0 2px #2e7d5b inset, 0 6px 14px rgba(46,125,91,.3); }
+  .char-card .char-pic { width:100%; aspect-ratio:1/1.02; background-repeat:no-repeat; background-size:400% 400%; background-position:0% 0%; }
+  .char-card b { font-size:16px; color:#5d4712; display:block; margin-top:2px; }
+  .char-card span { display:block; font-size:11.5px; color:#6d6248; margin-top:3px; line-height:1.45; }
+
+  /* ---------- 寵物 / 身分卡 ---------- */
+  .pet-item { border:2px solid #d8c690; border-radius:12px; padding:8px 10px; margin:7px 0; background:#fffdf4; font-size:14px; line-height:1.55;
+              box-shadow:0 2px 6px rgba(120,90,40,.12); overflow:hidden; }
+  .pet-item .pet-thumb { width:54px; height:54px; object-fit:contain; float:left; margin:2px 10px 2px 0; }
+  .pet-item .acts { margin-top:6px; display:flex; gap:6px; flex-wrap:wrap; clear:both; }
+  .pet-item .acts button { flex:0 1 auto; padding:5px 12px; font-size:13px; border-radius:8px; border:1px solid #1e563d; color:#fff; cursor:pointer;
+                           background:linear-gradient(180deg,#3f9e6b,#2e7d5b); box-shadow:0 2px 0 #1e563d; transition:all .08s; }
+  .pet-item .acts button:active { transform:translateY(2px); box-shadow:0 0 0 #1e563d; }
+  .pet-item .acts button.alt { background:linear-gradient(180deg,#a67c44,#8a6d3b); border-color:#5d441f; box-shadow:0 2px 0 #5d441f; }
+  .pet-item .acts button.alt:active { box-shadow:0 0 0 #5d441f; }
   .grade { font-weight:900; font-size:18px; }
-  .grade-S { color:#e8a200; } .grade-A { color:#d94f4f; } .grade-B { color:#7a4fd0; } .grade-C { color:#2e7d5b; } .grade-D { color:#888; }
+  .grade-S { color:#e8a200; } .grade-A { color:#8b46c7; } .grade-B { color:#2470c9; } .grade-C { color:#2e9e5b; } .grade-D { color:#888; }
   .reveal-line { font-size:15px; margin:5px 0; opacity:0; transform:translateY(4px); transition:all .35s; }
   .reveal-line.on { opacity:1; transform:none; }
-  .idcard { border:3px solid #c9a959; border-radius:14px; padding:12px 14px; background:linear-gradient(160deg,#fffbe9,#fdf0c8); margin-top:10px; }
+  .idcard { border:3px solid #c9a959; border-radius:14px; padding:12px 14px; margin-top:10px; overflow:hidden;
+            background:linear-gradient(160deg,#fffbe9,#fdf0c8); box-shadow:0 4px 14px rgba(120,90,40,.25), inset 0 0 0 2px rgba(255,255,255,.6); }
+  .idcard .pet-thumb { width:86px; height:86px; object-fit:contain; float:left; margin:2px 12px 4px 0; }
   .idcard .cid-name { font-size:18px; font-weight:800; color:#5d4712; }
+  .idcard-S { border-color:#e8a200; background:linear-gradient(160deg,#fffbe9,#ffe9a8); box-shadow:0 0 0 2px #ffe27a inset, 0 4px 18px rgba(232,162,0,.45); }
+  .idcard-A { border-color:#8b46c7; background:linear-gradient(160deg,#faf3ff,#ecd9ff); box-shadow:0 0 0 2px #d3a6ff inset, 0 4px 16px rgba(139,70,199,.35); }
+  .idcard-B { border-color:#2470c9; background:linear-gradient(160deg,#f2f8ff,#d3e7ff); box-shadow:0 0 0 2px #9cc8ff inset, 0 4px 14px rgba(36,112,201,.3); }
+  .idcard-C { border-color:#2e9e5b; background:linear-gradient(160deg,#f3fff6,#d8f5e0); box-shadow:0 0 0 2px #9fe3b6 inset, 0 4px 14px rgba(46,158,91,.28); }
+  .idcard-D { border-color:#9a9a9a; background:linear-gradient(160deg,#f7f7f7,#e6e6e6); box-shadow:0 0 0 2px #cfcfcf inset, 0 4px 12px rgba(0,0,0,.18); }
+
+  /* ---------- 任務 ---------- */
+  .quest-item { border:2px solid #d8c690; border-radius:12px; padding:8px 12px; margin:7px 0; background:#fffdf4; font-size:14px; line-height:1.55; }
+  .quest-item.doing { border-color:#2e7d5b; background:#f2faf0; }
+  .quest-item.done { opacity:.62; }
+  .quest-item.locked { opacity:.5; }
+
+  /* ---------- 對話框 ---------- */
+  #dialog { position:fixed; left:50%; transform:translateX(-50%); bottom:16px; z-index:45; width:min(760px,94vw);
+            background:linear-gradient(165deg,#fff8e1,#fdeed3); color:#3a2f1a; border:3px solid #7c5a2e; border-radius:14px;
+            box-shadow:inset 0 0 0 2px #d9b878, 0 10px 30px rgba(0,0,0,.5); padding:20px 18px 14px; cursor:pointer; }
+  #dialog.hidden { display:none; }
+  #dialog-name { position:absolute; top:-14px; left:14px; background:linear-gradient(180deg,#9a7440,#7c5a2e); color:#ffeec2;
+                 font-size:14px; font-weight:700; padding:3px 14px; border-radius:9px; border:2px solid #5d441f;
+                 box-shadow:0 2px 5px rgba(0,0,0,.3); letter-spacing:1px; }
+  #dialog-text { font-size:16.5px; line-height:1.65; min-height:52px; }
+  #dialog-hint { text-align:right; font-size:13px; color:#a67c44; animation:hintBounce 0.9s ease-in-out infinite; visibility:hidden; }
+  #dialog-hint.on { visibility:visible; }
+  @keyframes hintBounce { 0%,100% { transform:translateY(0); } 50% { transform:translateY(3px); } }
 
   /* ---------- Toast ---------- */
-  #toast { position:fixed; top:14px; left:50%; transform:translateX(-50%) translateY(-80px); z-index:80; background:rgba(20,32,24,.92);
+  #toast { position:fixed; top:14px; left:50%; transform:translateX(-50%) translateY(-80px); z-index:80;
+           background:linear-gradient(160deg, rgba(52,40,24,.95), rgba(34,26,15,.95));
            color:#ffe9a8; border:2px solid #c9a959; border-radius:12px; padding:9px 18px; font-size:15px; transition:transform .3s; pointer-events:none;
-           max-width:92vw; text-align:center; }
+           max-width:92vw; text-align:center; box-shadow:0 6px 18px rgba(0,0,0,.4); }
   #toast.show { transform:translateX(-50%) translateY(0); }
 
   /* ---------- Mobile controls ---------- */
@@ -62,24 +131,31 @@
               background:rgba(255,255,255,.13); border:2px solid rgba(255,255,255,.35); touch-action:none; }
   #joy-knob { position:absolute; left:50%; top:50%; width:54px; height:54px; border-radius:50%; background:rgba(255,233,168,.85);
               transform:translate(-50%,-50%); border:2px solid #c9a959; }
-  #btn-interact { position:fixed; right:22px; bottom:44px; z-index:40; width:86px; height:86px; border-radius:50%;
-                  background:#2e7d5b; color:#fff; border:3px solid #ffe9a8; font-size:15px; font-weight:700; display:none;
-                  box-shadow:0 4px 14px rgba(0,0,0,.4); cursor:pointer; }
+  #btn-interact { position:fixed; right:22px; bottom:44px; z-index:46; width:86px; height:86px; border-radius:50%;
+                  background:linear-gradient(180deg,#3f9e6b,#2e7d5b); color:#fff; border:3px solid #ffe9a8; font-size:15px; font-weight:700; display:none;
+                  box-shadow:0 3px 0 #1e563d, 0 6px 14px rgba(0,0,0,.4); cursor:pointer; }
+  #btn-interact:active { transform:translateY(2px); box-shadow:0 1px 0 #1e563d; }
   @media (pointer:fine) { #joystick { opacity:.55; } }
 
   /* ---------- Battle UI ---------- */
   #battle-ui { position:fixed; left:0; right:0; bottom:0; z-index:35; display:none; }
-  #battle-log { margin:0 auto 6px; max-width:760px; background:rgba(15,22,17,.88); color:#f3ead2; border:2px solid #c9a959;
-                border-radius:12px; padding:8px 14px; font-size:14px; min-height:42px; line-height:1.5; }
+  #battle-log { margin:0 auto 6px; max-width:760px; color:#f3ead2; font-size:14px; min-height:42px; line-height:1.5;
+                background:linear-gradient(160deg, rgba(52,40,24,.92), rgba(30,22,12,.92));
+                border:2px solid #c9a959; border-radius:12px; padding:8px 14px; box-shadow:0 4px 14px rgba(0,0,0,.4); }
   #battle-info { text-align:center; color:#ffd75e; font-size:13px; margin-bottom:5px; text-shadow:0 1px 3px #000; }
   #battle-cmds { display:flex; gap:7px; justify-content:center; flex-wrap:wrap; padding:0 8px 12px; }
-  #battle-cmds button { background:#fdf6e0; color:#4a3a12; border:2px solid #8a6d3b; border-radius:10px; padding:10px 15px;
-                        font-size:15px; font-weight:700; cursor:pointer; min-width:82px; }
-  #battle-cmds button:active { background:#ffe9a8; }
-  #battle-cmds button:disabled { opacity:.45; cursor:not-allowed; }
-  #battle-cmds button.cap { background:#bfeef2; border-color:#14666b; color:#0d4a4e; }
-  #btn-speed { position:fixed; right:12px; top:10px; z-index:36; display:none; background:rgba(20,32,24,.85); color:#ffe9a8;
-               border:2px solid #c9a959; border-radius:10px; padding:7px 13px; font-size:14px; cursor:pointer; }
+  #battle-cmds button { color:#4a3a12; font-size:15px; font-weight:700; cursor:pointer; min-width:82px;
+                        background:linear-gradient(180deg,#fff8e1,#f5e3b8); border:2px solid #8a6d3b; border-radius:10px;
+                        padding:10px 15px; box-shadow:0 3px 0 #7c5a2e, 0 5px 10px rgba(0,0,0,.3); transition:all .08s; }
+  #battle-cmds button:hover { filter:brightness(1.05); }
+  #battle-cmds button:active { transform:translateY(2px); box-shadow:0 1px 0 #7c5a2e; background:#ffe9a8; }
+  #battle-cmds button:disabled { opacity:.45; cursor:not-allowed; transform:none; }
+  #battle-cmds button.cap { background:linear-gradient(180deg,#d8f6f8,#a8e2e6); border-color:#14666b; color:#0d4a4e; box-shadow:0 3px 0 #14666b, 0 5px 10px rgba(0,0,0,.3); }
+  #battle-cmds button.cap:active { box-shadow:0 1px 0 #14666b; }
+  #btn-speed { position:fixed; right:12px; top:62px; z-index:36; display:none; color:#ffe9a8;
+               background:linear-gradient(160deg, rgba(52,40,24,.9), rgba(34,26,15,.9));
+               border:2px solid #c9a959; border-radius:10px; padding:7px 13px; font-size:14px; cursor:pointer; box-shadow:0 3px 0 #4a3814; }
+  #btn-speed:active { transform:translateY(2px); box-shadow:0 1px 0 #4a3814; }
   .hidden { display:none !important; }
 </style>
 </head>
@@ -87,11 +163,17 @@
 <div id="game-container"></div>
 
 <div id="hud" class="hidden">
-  <div class="hud-name"><span id="hud-name">冒險者</span>・<span id="hud-job"></span> Lv.<span id="hud-lv">1</span></div>
-  <div>HP <span class="bar"><div id="hud-hp" style="width:100%"></div></span> <span id="hud-hptext"></span></div>
-  <div>MP <span class="bar mp"><div id="hud-mp" style="width:100%"></div></span> <span id="hud-mptext"></span></div>
+  <div class="hud-top">
+    <div id="hud-avatar"></div>
+    <div class="hud-main">
+      <div class="hud-name"><span id="hud-name">冒險者</span>・<span id="hud-job"></span> Lv.<span id="hud-lv">1</span></div>
+      <div>HP <span class="bar"><div id="hud-hp" style="width:100%"></div></span> <span id="hud-hptext"></span></div>
+      <div>MP <span class="bar mp"><div id="hud-mp" style="width:100%"></div></span> <span id="hud-mptext"></span></div>
+    </div>
+  </div>
   <div>💰 <span id="hud-gold">0</span> 金幣　🔮 契約珠 ×<span id="hud-orbs">0</span>　🧪 藥水 ×<span id="hud-potions">0</span></div>
   <div>🍳 料理熟練度 Lv.<span id="hud-cook">1</span>（<span id="hud-cookexp">0</span>/100）</div>
+  <div id="hud-quest">🎯 任務：—</div>
   <div>
     <button id="btn-box">🐾 寵物收藏盒</button>
     <button id="btn-help">？ 說明</button>
@@ -99,10 +181,18 @@
   <button class="mini" id="btn-wipe">重置存檔</button>
 </div>
 
+<button id="btn-mute" title="音效開關">🔊</button>
 <div id="toast"></div>
 
 <div id="joystick"><div id="joy-knob"></div></div>
 <button id="btn-interact">互動</button>
+
+<!-- 對話框 -->
+<div id="dialog" class="hidden">
+  <div id="dialog-name">NPC</div>
+  <div id="dialog-text"></div>
+  <div id="dialog-hint">▼ 點擊繼續</div>
+</div>
 
 <div id="battle-ui">
   <div id="battle-info"></div>
@@ -127,11 +217,14 @@
     <p style="text-align:center">歡迎來到塞爾蘭王國的晨光城。<br>與魔寵相遇、捕捉、鑑定、養成——你的冒險從這裡開始。</p>
     <h3>冒險者名字</h3>
     <input type="text" id="create-name" maxlength="10" placeholder="輸入你的名字">
-    <h3>選擇職業</h3>
-    <div class="row" id="job-row">
-      <div class="job-card" data-job="sword"><b>⚔️ 劍衛</b><span>攻守兼備的前衛。技能「重斬」造成大傷害。</span></div>
-      <div class="job-card" data-job="bow"><b>🏹 弓手</b><span>速度最快。技能「連珠箭」雙擊，有機會麻痺敵人。</span></div>
-      <div class="job-card" data-job="mage"><b>🔮 術師</b><span>魔力高強。技能「催眠粉」有機會讓敵人沉睡（更好抓！）。</span></div>
+    <h3>選擇你的角色</h3>
+    <div class="row" id="char-row">
+      <div class="char-card" data-char="m-sword"><div class="char-pic" style="background-image:url('assets/hero-sheet.png')"></div><b>⚔️ 劍衛・男</b><span>攻守兼備的前衛。技能「重斬」造成大傷害。</span></div>
+      <div class="char-card" data-char="f-sword"><div class="char-pic" style="background-image:url('assets/hero-f-sword.png')"></div><b>⚔️ 劍衛・女</b><span>攻守兼備的前衛。技能「重斬」造成大傷害。</span></div>
+      <div class="char-card" data-char="m-bow"><div class="char-pic" style="background-image:url('assets/hero-m-bow.png')"></div><b>🏹 弓手・男</b><span>速度最快。技能「連珠箭」雙擊，有機會麻痺敵人。</span></div>
+      <div class="char-card" data-char="f-bow"><div class="char-pic" style="background-image:url('assets/hero-f-bow.png')"></div><b>🏹 弓手・女</b><span>速度最快。技能「連珠箭」雙擊，有機會麻痺敵人。</span></div>
+      <div class="char-card" data-char="m-mage"><div class="char-pic" style="background-image:url('assets/hero-m-mage.png')"></div><b>🔮 術師・男</b><span>魔力高強。技能「催眠粉」有機會讓敵人沉睡（更好抓！）。</span></div>
+      <div class="char-card" data-char="f-mage"><div class="char-pic" style="background-image:url('assets/hero-f-mage.png')"></div><b>🔮 術師・女</b><span>魔力高強。技能「催眠粉」有機會讓敵人沉睡（更好抓！）。</span></div>
     </div>
     <div class="row"><button class="btn" id="btn-start">開始冒險</button></div>
   </div>
