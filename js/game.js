@@ -1081,12 +1081,16 @@ class FieldScene extends WorldScene {
 }
 
 // ---------------- 戰鬥場景 ----------------
+// ---------------- 戰鬥場景（v3：斜俯視對陣＋多敵人編隊＋目標選擇） ----------------
 class BattleScene extends Phaser.Scene {
   constructor() { super('Battle'); }
   bd(ms) { return ms / (this.speedMul || 1); }
+  aliveEnemies() { return this.enemies.filter(e => e.hp > 0 && !e.gone); }
+  firstAlive() { return this.aliveEnemies()[0] || null; }
   create(data) {
     this.returnScene = (data && data.returnScene) || 'Field';
     this.speedMul = 1; this.over = false; this.busy = false;
+    this.loot = { gold: 0, exp: 0 }; this.pickMarkers = [];
     window.__battle = this;
     window.__inWorld = false;
     this.makeFxTextures();
@@ -1095,41 +1099,58 @@ class BattleScene extends Phaser.Scene {
     const bg = this.add.image(480, 320, 'battle-bg');
     bg.setScale(Math.max(960 / bg.width, 640 / bg.height)).setDepth(0);
 
-    // 敵人（權重池抽選）
-    const speciesKey = pickSpecies();
-    const eLv = Math.max(1, S.level + randi(-1, 2));
-    const eStats = petStats({ growth: WILD_GROWTH[speciesKey], level: eLv });
-    this.enemy = { species: speciesKey, level: eLv, maxHp: eStats.maxHp, hp: eStats.maxHp,
-                   atk: eStats.atk, def: eStats.def, spd: eStats.spd, status: null, statusTurns: 0, defending: false, shellTurns: 0 };
-    // 我方
+    // ----- 我方（右下斜陣） -----
     const ps = playerStats();
-    this.p = { hp: S.hp === null ? ps.maxHp : S.hp, mp: S.mp === null ? ps.maxMp : S.mp,
-               maxHp: ps.maxHp, maxMp: ps.maxMp, atk: ps.atk, def: ps.def, spd: ps.spd, defending: false };
+    this.p = { kind: 'player', name: S.name, hp: S.hp === null ? ps.maxHp : S.hp, mp: S.mp === null ? ps.maxMp : S.mp,
+               maxHp: ps.maxHp, maxMp: ps.maxMp, atk: ps.atk, def: ps.def, spd: ps.spd, defending: false, shellTurns: 0 };
     const pet = activePet();
     this.petU = null;
     if (pet && (pet.currentHp === null || pet.currentHp === undefined || pet.currentHp > 0)) {
       const st = petStats(pet);
-      this.petU = { ref: pet, hp: (pet.currentHp === null || pet.currentHp === undefined) ? st.maxHp : pet.currentHp,
+      this.petU = { kind: 'pet', ref: pet, name: SPECIES[pet.species].name, hp: (pet.currentHp === null || pet.currentHp === undefined) ? st.maxHp : pet.currentHp,
                     maxHp: st.maxHp, atk: st.atk, def: st.def, spd: st.spd, defending: false, shellTurns: 0 };
     }
-
-    // 精靈圖（主角＝所選角色表的朝右幀）
-    this.heroSpr = this.add.sprite(185, 330, 'char-' + S.charKey, 8); fitDisplay(this.heroSpr, 195, 215); this.heroSpr.setDepth(5);
-    this.tweens.add({ targets: this.heroSpr, y: 324, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.heroSpr = this.add.sprite(735, 400, 'char-' + S.charKey, 4); fitDisplay(this.heroSpr, 195, 215); this.heroSpr.setDepth(5);
+    this.p.spr = this.heroSpr;
+    this.tweens.add({ targets: this.heroSpr, y: 394, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     if (this.petU) {
-      this.petSpr = this.add.image(355, 390, SPECIES[this.petU.ref.species].tex);
-      fitDisplay(this.petSpr, 175, 175); this.petSpr.setDepth(5);
+      this.petSpr = this.add.image(568, 458, SPECIES[this.petU.ref.species].tex);
+      fitDisplay(this.petSpr, 170, 170); this.petSpr.setDepth(5);
       if (SPECIES[this.petU.ref.species].tint) this.petSpr.setTint(SPECIES[this.petU.ref.species].tint);
+      this.petU.spr = this.petSpr;
     }
-    this.enemySpr = this.add.image(715, 300, SPECIES[speciesKey].tex);
-    fitDisplay(this.enemySpr, 300, 300); this.enemySpr.setDepth(5);
-    if (SPECIES[speciesKey].tint) this.enemySpr.setTint(SPECIES[speciesKey].tint);
-    this.enemyBase = { x: this.enemySpr.x, y: this.enemySpr.y, sx: this.enemySpr.scaleX, sy: this.enemySpr.scaleY };
+
+    // ----- 敵方編隊（左上斜陣，1–3 隻） -----
+    const roll = Math.random();
+    const count = roll < 0.55 ? 1 : roll < 0.85 ? 2 : 3;
+    const SLOTS = [{ x: 225, y: 200 }, { x: 355, y: 268 }, { x: 485, y: 336 }];
+    this.enemies = [];
+    for (let i = 0; i < count; i++) {
+      const speciesKey = pickSpecies();
+      const eLv = Math.max(1, S.level + randi(-1, 2));
+      const eStats = petStats({ growth: WILD_GROWTH[speciesKey], level: eLv });
+      const spr = this.add.image(SLOTS[i].x, SLOTS[i].y, SPECIES[speciesKey].tex);
+      fitDisplay(spr, 235, 235); spr.setDepth(5);
+      if (SPECIES[speciesKey].tint) spr.setTint(SPECIES[speciesKey].tint);
+      const label = this.add.text(SLOTS[i].x - 100, SLOTS[i].y - 168, '', { fontSize: '16px', color: '#fff', stroke: '#000', strokeThickness: 3 }).setDepth(21);
+      this.enemies.push({ kind: 'enemy', species: speciesKey, name: SPECIES[speciesKey].name, level: eLv,
+        maxHp: eStats.maxHp, hp: eStats.maxHp, atk: eStats.atk, def: eStats.def, spd: eStats.spd,
+        status: null, statusTurns: 0, defending: false, shellTurns: 0, gone: false, deadHandled: false,
+        spr, label, base: { x: spr.x, y: spr.y, sx: spr.scaleX, sy: spr.scaleY } });
+    }
+
+    // ----- 腳下站位光圈 -----
+    const ring = (x, y, w, tint) => {
+      const r = this.add.image(x, y, 'fx-ring').setDepth(1).setTint(tint).setAlpha(0.32);
+      r.setDisplaySize(w, w * 0.36);
+    };
+    this.enemies.forEach(e => ring(e.spr.x, e.spr.y + 102, 170, 0xffab7a));
+    ring(this.heroSpr.x, this.heroSpr.y + 98, 165, 0x8fd8ff);
+    if (this.petU) ring(this.petSpr.x, this.petSpr.y + 74, 145, 0x8fd8ff);
 
     this.barG = this.add.graphics().setDepth(20);
-    this.heroLabel = this.add.text(85, 158, '', { fontSize: '16px', color: '#fff', stroke: '#000', strokeThickness: 3 }).setDepth(21);
-    this.petLabel = this.add.text(255, 278, '', { fontSize: '15px', color: '#fff', stroke: '#000', strokeThickness: 3 }).setDepth(21);
-    this.enemyLabel = this.add.text(600, 118, '', { fontSize: '17px', color: '#fff', stroke: '#000', strokeThickness: 3 }).setDepth(21);
+    this.heroLabel = this.add.text(622, 238, '', { fontSize: '16px', color: '#fff', stroke: '#000', strokeThickness: 3 }).setDepth(21);
+    this.petLabel = this.add.text(452, 330, '', { fontSize: '15px', color: '#fff', stroke: '#000', strokeThickness: 3 }).setDepth(21);
     if (!this.petU) this.petLabel.setVisible(false);
     this.drawBars();
 
@@ -1143,7 +1164,8 @@ class BattleScene extends Phaser.Scene {
       $('joystick').style.display = 'block'; window.__battle = null;
     });
 
-    this.log(`🌿 野生的 ${SPECIES[speciesKey].name}（Lv.${eLv}）出現了！`);
+    const names = this.enemies.map(e => `${e.name}（Lv.${e.level}）`).join('、');
+    this.log(`🌿 野生的 ${names} 出現了！`);
     this.time.delayedCall(500, () => this.playerCmdPhase());
   }
   log(msg) { $('battle-log').innerHTML = msg; }
@@ -1158,40 +1180,74 @@ class BattleScene extends Phaser.Scene {
       if (r > 0) { g.fillGradientStyle(top, top, bot, bot, 1); g.fillRoundedRect(x, y, Math.max(6, w * r), 10, 5); }
       g.lineStyle(1.5, 0xffffff, 0.75); g.strokeRoundedRect(x, y, w, 10, 5);
     };
-    bar(85, 184, 200, this.p.hp / this.p.maxHp);
+    bar(622, 264, 200, this.p.hp / this.p.maxHp);
     this.heroLabel.setText(`${S.name} Lv.${S.level}　HP ${Math.max(0, this.p.hp)}/${this.p.maxHp}　MP ${Math.max(0, this.p.mp)}/${this.p.maxMp}`);
     if (this.petU) {
-      bar(255, 302, 180, this.petU.hp / this.petU.maxHp);
-      this.petLabel.setText(`${SPECIES[this.petU.ref.species].name} Lv.${this.petU.ref.level}　HP ${Math.max(0, this.petU.hp)}/${this.petU.maxHp}`);
+      bar(452, 356, 180, this.petU.hp / this.petU.maxHp);
+      this.petLabel.setText(`${this.petU.name} Lv.${this.petU.ref.level}　HP ${Math.max(0, this.petU.hp)}/${this.petU.maxHp}`);
     }
-    bar(600, 144, 230, this.enemy.hp / this.enemy.maxHp);
-    const st = this.enemy.status === 'sleep' ? ' 💤沉睡' : this.enemy.status === 'paralyze' ? ' ⚡麻痺' : '';
-    const sh = this.enemy.shellTurns > 0 ? ' 🛡️硬殼' : '';
-    this.enemyLabel.setText(`${SPECIES[this.enemy.species].name} Lv.${this.enemy.level}　HP ${Math.max(0, this.enemy.hp)}/${this.enemy.maxHp}${st}${sh}`);
+    this.enemies.forEach(e => {
+      if (e.gone) { e.label.setText(''); return; }
+      bar(e.label.x, e.label.y + 26, 190, e.hp / e.maxHp);
+      const st = e.status === 'sleep' ? ' 💤沉睡' : e.status === 'paralyze' ? ' ⚡麻痺' : '';
+      const sh = e.shellTurns > 0 ? ' 🛡️硬殼' : '';
+      e.label.setText(`${e.name} Lv.${e.level}　HP ${Math.max(0, e.hp)}/${e.maxHp}${st}${sh}`);
+    });
   }
-  captureNow() { return captureRate(this.enemy.species, this.enemy.hp / this.enemy.maxHp, this.enemy.status); }
+  captureNow(e) { return captureRate(e.species, e.hp / e.maxHp, e.status); }
   setCmds(buttons) {
     const box = $('battle-cmds');
     box.innerHTML = buttons.map((b, i) => `<button data-i="${i}" class="${b.cls || ''}" ${b.disabled ? 'disabled' : ''}>${b.label}</button>`).join('');
     box.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => buttons[+btn.dataset.i].fn()));
   }
+  // ---------- 目標選擇（點按鈕或直接點場上敵人） ----------
+  clearPick() {
+    (this.pickMarkers || []).forEach(t => { this.tweens.killTweensOf(t); t.destroy(); });
+    this.pickMarkers = [];
+    this.enemies.forEach(e => { if (e.spr) { e.spr.removeAllListeners('pointerdown'); e.spr.disableInteractive(); } });
+  }
+  pickTarget(forCapture, cb) {
+    const alive = this.aliveEnemies();
+    if (alive.length === 1) { cb(alive[0]); return; }
+    $('battle-info').textContent = '🎯 選擇目標（也可以直接點場上的敵人）';
+    this.pickMarkers = alive.map(e => {
+      const t = this.add.text(e.spr.x, e.spr.y - 190, '▼', { fontSize: '26px', color: '#ffd54f', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(38);
+      this.tweens.add({ targets: t, y: t.y + 10, duration: 450, yoyo: true, repeat: -1 });
+      return t;
+    });
+    alive.forEach(e => {
+      e.spr.setInteractive({ useHandCursor: true });
+      e.spr.once('pointerdown', () => { this.clearPick(); cb(e); });
+    });
+    const btns = alive.map(e => ({ label: forCapture
+        ? `🎯 ${e.name} Lv.${e.level}（HP ${Math.max(0, e.hp)}｜捕捉率 ${Math.round(this.captureNow(e) * 100)}%）`
+        : `🎯 ${e.name} Lv.${e.level}（HP ${Math.max(0, e.hp)}/${e.maxHp}）`,
+      fn: () => { this.clearPick(); cb(e); } }));
+    btns.push({ label: '↩️ 取消', fn: () => { this.clearPick(); this.playerCmdPhase(); } });
+    this.setCmds(btns);
+  }
   playerCmdPhase() {
     if (this.over) return;
-    $('battle-info').textContent = `🔮 目前捕捉率 ${Math.round(this.captureNow() * 100)}%（契約珠 ×${S.orbs}）${this.petU ? '' : '　※尚無出戰寵'}｜輪到 ${S.name} 下指令`;
+    const first = this.firstAlive();
+    const rateTxt = first ? `🔮 目前捕捉率 ${Math.round(this.captureNow(first) * 100)}%（契約珠 ×${S.orbs}）` : '';
+    $('battle-info').textContent = `${rateTxt}${this.petU ? '' : '　※尚無出戰寵'}｜輪到 ${S.name} 下指令`;
     const job = JOBS[S.job];
+    const withTarget = type => this.pickTarget(type === 'capture', t => {
+      this.playerCmd = { type, target: t };
+      this.petCmdPhase();
+    });
     this.setCmds([
-      { label: '⚔️ 攻擊', fn: () => this.pickPlayer({ type: 'attack' }) },
-      { label: `✨ ${job.skill}（MP ${job.skillCost}）`, disabled: this.p.mp < job.skillCost, fn: () => this.pickPlayer({ type: 'skill' }) },
-      { label: '🛡️ 防禦', fn: () => this.pickPlayer({ type: 'defend' }) },
-      { label: `🧪 藥水（×${S.potions}）`, disabled: S.potions <= 0, fn: () => this.pickPlayer({ type: 'potion' }) },
-      { label: `🔮 捕捉（×${S.orbs}）`, cls: 'cap', disabled: S.orbs <= 0, fn: () => this.pickPlayer({ type: 'capture' }) },
-      { label: '🏃 逃跑', fn: () => this.pickPlayer({ type: 'flee' }) }
+      { label: '⚔️ 攻擊', fn: () => withTarget('attack') },
+      { label: `✨ ${job.skill}（MP ${job.skillCost}）`, disabled: this.p.mp < job.skillCost, fn: () => withTarget('skill') },
+      { label: '🛡️ 防禦', fn: () => { this.playerCmd = { type: 'defend' }; this.petCmdPhase(); } },
+      { label: `🧪 藥水（×${S.potions}）`, disabled: S.potions <= 0, fn: () => { this.playerCmd = { type: 'potion' }; this.petCmdPhase(); } },
+      { label: `🔮 捕捉（×${S.orbs}）`, cls: 'cap', disabled: S.orbs <= 0, fn: () => withTarget('capture') },
+      { label: '🏃 逃跑', fn: () => { this.playerCmd = { type: 'flee' }; this.petCmdPhase(); } }
     ]);
   }
-  pickPlayer(cmd) {
-    this.playerCmd = cmd;
+  petCmdPhase() {
     if (this.petU && this.petU.hp > 0) {
-      $('battle-info').textContent = `輪到 ${SPECIES[this.petU.ref.species].name} 下指令`;
+      $('battle-info').textContent = `輪到 ${this.petU.name} 下指令（自動瞄準第一隻敵人）`;
       const sk = SPECIES[this.petU.ref.species].skill;
       this.setCmds([
         { label: '⚔️ 攻擊', fn: () => { this.petCmd = { type: 'attack' }; this.executeRound(); } },
@@ -1202,15 +1258,16 @@ class BattleScene extends Phaser.Scene {
   }
   executeRound() {
     $('battle-cmds').innerHTML = ''; $('battle-info').textContent = '';
-    if (this.enemy.shellTurns > 0) this.enemy.shellTurns--;
+    this.enemies.forEach(e => { if (e.shellTurns > 0) e.shellTurns--; });
     if (this.petU && this.petU.shellTurns > 0) this.petU.shellTurns--;
     const acts = [];
     const pc = this.playerCmd;
     if (pc.type === 'flee') acts.push({ unit: 'player', cmd: pc, spd: 9999 });
     else acts.push({ unit: 'player', cmd: pc, spd: this.p.spd });
     if (this.petCmd && this.petU && this.petU.hp > 0) acts.push({ unit: 'pet', cmd: this.petCmd, spd: this.petU.spd });
-    const eCmd = Math.random() < 0.25 ? { type: 'skill' } : { type: 'attack' };
-    acts.push({ unit: 'enemy', cmd: eCmd, spd: this.enemy.spd });
+    this.enemies.forEach(e => {
+      if (e.hp > 0 && !e.gone) acts.push({ unit: 'enemy', e, cmd: Math.random() < 0.25 ? { type: 'skill' } : { type: 'attack' }, spd: e.spd });
+    });
     acts.sort((a, b) => b.spd - a.spd || Math.random() - 0.5);
     this.runActs(acts, 0);
   }
@@ -1219,7 +1276,7 @@ class BattleScene extends Phaser.Scene {
     if (i >= acts.length) { this.endRoundCheck(); return; }
     const a = acts[i];
     const next = () => this.runActs(acts, i + 1);
-    if (a.unit === 'enemy' && this.enemy.hp <= 0) return next();
+    if (a.unit === 'enemy' && (a.e.hp <= 0 || a.e.gone)) return next();
     if (a.unit === 'pet' && (!this.petU || this.petU.hp <= 0)) return next();
     if (a.unit === 'player' && this.p.hp <= 0) return next();
     this.doAction(a, next);
@@ -1231,18 +1288,16 @@ class BattleScene extends Phaser.Scene {
   lunge(spr, dir, back) {
     this.tweens.add({ targets: spr, x: spr.x + dir * 46, duration: this.bd(130), yoyo: true, onComplete: back });
   }
-  flashHit(spr) {
-    AU.play(spr === this.enemySpr ? 'hit' : 'hurt');
-    const prevScaleY = spr.scaleY;
+  flashHit(spr, speciesKey) {
+    AU.play(speciesKey ? 'hit' : 'hurt');
     spr.setTintFill(0xff6b5e);
     this.time.delayedCall(this.bd(110), () => {
       spr.clearTint();
-      const sp = spr === this.enemySpr ? SPECIES[this.enemy.species] : (spr === this.petSpr && this.petU ? SPECIES[this.petU.ref.species] : null);
+      const sp = speciesKey ? SPECIES[speciesKey] : null;
       if (sp && sp.tint) spr.setTint(sp.tint);
-      spr.setScale(spr.scaleX, prevScaleY);
     });
   }
-  // ---------- 技能特效 v2（光影版：加色混合發光＋拖尾＋衝擊波，名實相符） ----------
+  // ---------- 技能特效（紋理／演出與 v2 相同，僅沿用） ----------
   makeFxTextures() {
     if (this.textures.exists('fx-dot')) return;
     const g = this.make.graphics({ x: 0, y: 0 }, false);
@@ -1274,7 +1329,7 @@ class BattleScene extends Phaser.Scene {
     ctx.fillStyle = grad; ctx.fillRect(0, 0, 128, 128);
     cv.refresh();
   }
-  fxGlow(x, y, tint, scale, dur) { // 一團發光：膨脹後淡出（加色混合）
+  fxGlow(x, y, tint, scale, dur) { // 一團光暈：膨脹，前半保持亮度、後半淡出
     const s = this.add.image(x, y, 'fx-glow').setDepth(33).setTint(tint)
       .setAlpha(0.85).setScale(scale * 0.4);
     const D = dur || 640;
@@ -1284,7 +1339,7 @@ class BattleScene extends Phaser.Scene {
       ease: 'Quad.easeIn', onComplete: () => s.destroy() });
     return s;
   }
-  fxBurst(x, y, tint, n, speed) { // 粒子爆發（加色發光）
+  fxBurst(x, y, tint, n, speed) { // 粒子爆發
     const em = this.add.particles(x, y, 'fx-dot', {
       speed: { min: 70, max: speed || 300 }, lifespan: { min: 260, max: 620 }, quantity: 0,
       scale: { start: 1.0, end: 0 }, tint, gravityY: 300, emitting: false,
@@ -1292,10 +1347,9 @@ class BattleScene extends Phaser.Scene {
     em.explode(n || 16, x, y);
     this.time.delayedCall(900, () => em.destroy());
   }
-  fxSlash(x, y, tint, big, flip) { // 斬擊弧＋中心光暈
+  fxSlash(x, y, tint, big, flip) { // 斬擊弧＋中心光暈（定格保持→淡出）
     this.fxGlow(x, y, tint, big ? 2.6 : 1.5, big ? 680 : 480);
-    const s = this.add.image(x, y, 'fx-slash').setDepth(36).setTint(tint).setAlpha(0.98)
-      ;
+    const s = this.add.image(x, y, 'fx-slash').setDepth(36).setTint(tint).setAlpha(0.98);
     const base = big ? 2.5 : 1.35;
     s.setScale(base * 0.4); if (flip) s.setFlipX(true);
     s.setRotation(flip ? 0.6 : -0.6);
@@ -1306,7 +1360,7 @@ class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: s, alpha: 0, delay: this.bd(hold), duration: this.bd(total - hold),
       ease: 'Quad.easeIn', onComplete: () => s.destroy() });
   }
-  fxShockwave(x, y, tint) { // 地面衝擊波環
+  fxShockwave(x, y, tint) { // 地面衝擊波環（保持→淡出）
     const c = this.add.image(x, y, 'fx-ring').setDepth(34).setTint(tint).setAlpha(0.95)
       .setScale(0.5);
     c.setScale(0.5, 0.22);
@@ -1319,7 +1373,6 @@ class BattleScene extends Phaser.Scene {
     o = o || {};
     const p = this.add.image(x1, y1, tex).setDepth(36);
     if (tint !== null && tint !== undefined) p.setTint(tint);
-    if (o.glow) p;
     if (o.scale) p.setScale(o.scale);
     p.setRotation(Phaser.Math.Angle.Between(x1, y1, x2, y2));
     const glow = o.glow ? this.add.image(x1, y1, 'fx-glow').setDepth(35).setTint(tint || 0xffffff)
@@ -1339,7 +1392,7 @@ class BattleScene extends Phaser.Scene {
       },
       onComplete: () => { if (trail) trail.remove(false); if (glow) glow.destroy(); p.destroy(); if (onHit) onHit(); } });
   }
-  fxShield(spr) { // 防禦光罩：光暈＋雙環脈衝
+  fxShield(spr) { // 防禦光罩：光暈＋雙環脈衝（保持→淡出）
     this.fxGlow(spr.x, spr.y - 20, 0x7fd4ff, 2.2, 1100);
     for (let i = 0; i < 2; i++) {
       const c = this.add.image(spr.x, spr.y - 12, 'fx-ring').setDepth(34).setTint(0x7fd4ff)
@@ -1386,10 +1439,10 @@ class BattleScene extends Phaser.Scene {
         break; }
       case 'arrows': { // 連珠箭：青藍光箭帶拖尾，兩箭先後命中
         this.fxProjectile(atk.x + dir * 40, atk.y - 70, tx, ty - 16, 'fx-arrow', 0x9be7ff, { arc: 46, dur: 270, glow: true },
-          () => { this.flashHit(tgt); impact(0); });
+          () => { this.flashHit(tgt, null); impact(0); });
         this.time.delayedCall(this.bd(230), () =>
           this.fxProjectile(atk.x + dir * 40, atk.y - 84, tx, ty - 2, 'fx-arrow', 0x9be7ff, { arc: 60, dur: 270, glow: true },
-            () => { this.flashHit(tgt); impact(1); }));
+            () => { this.flashHit(tgt, null); impact(1); }));
         break; }
       case 'powder': { // 催眠粉：紫粉星塵旋繞敵人
         for (let i = 0; i < 12; i++) {
@@ -1408,7 +1461,7 @@ class BattleScene extends Phaser.Scene {
           this.time.delayedCall(this.bd(i * 140), () =>
             this.fxProjectile(atk.x + dir * 26, atk.y - 66, tx + rand(-14, 14), ty + rand(-12, 12),
               'fx-dot', 0x7dff6a, { arc: 78, dur: 280, scale: 1.3, glow: true },
-              () => { this.flashHit(tgt); this.fxBurst(tx, ty, 0x69f0ae, 5, 170); if (i === 2) impact(); else this.dmgText(tx, ty - 60, '·', '#a5d6a7'); }));
+              () => { this.flashHit(tgt, null); this.fxBurst(tx, ty, 0x69f0ae, 5, 170); if (i === 2) impact(); else this.dmgText(tx, ty - 60, '·', '#a5d6a7'); }));
         }
         break; }
       case 'rock': { // 岩殼衝擊：燃塵巨石天降＋衝擊波＋震屏
@@ -1421,7 +1474,7 @@ class BattleScene extends Phaser.Scene {
           this.time.delayedCall(this.bd(i * 110), () =>
             this.fxProjectile(atk.x + dir * 24, atk.y - 70 + (i - 1) * 16, tx, ty + (i - 1) * 14, 'fx-slash', 0x69f0ae,
               { arc: 10, dur: 230, scale: 1.6, spin: true, glow: true },
-              () => { this.flashHit(tgt); if (i === 2) { this.fxBurst(tx, ty, 0xa5d6a7, 10, 220); impact(); } }));
+              () => { this.flashHit(tgt, null); if (i === 2) { this.fxBurst(tx, ty, 0xa5d6a7, 10, 220); impact(); } }));
         }
         break; }
       case 'charge': { // 硬殼衝撞：琥珀氣焰裹身衝撞＋衝擊塵環
@@ -1439,73 +1492,89 @@ class BattleScene extends Phaser.Scene {
         this.lunge(atk, dir, () => { this.fxSlash(tx, ty, 0xff8a80, false, dir < 0); impact(); });
     }
   }
-  dealDamage(target, rawAtk, mul) {
-    const def = target === 'enemy' ? this.enemy.def : target === 'player' ? this.p.def : this.petU.def;
-    const tgt = target === 'enemy' ? this.enemy : target === 'player' ? this.p : this.petU;
-    let dmg = Math.max(1, Math.round((rawAtk * mul - def * 0.55) * rand(0.9, 1.1)));
+  dealDamage(tgt, rawAtk, mul) {
+    let dmg = Math.max(1, Math.round((rawAtk * mul - tgt.def * 0.55) * rand(0.9, 1.1)));
     if (tgt.defending) dmg = Math.max(1, Math.round(dmg * 0.5));
     if (tgt.shellTurns > 0) dmg = Math.max(1, Math.round(dmg * 0.55));
     tgt.hp -= dmg;
     return dmg;
   }
+  onEnemyHurt(e) { // 敵人受擊後：若倒下，結算戰利品並淡出
+    if (e.hp <= 0 && !e.deadHandled) {
+      e.deadHandled = true;
+      this.loot.gold += randi(20, 40) + e.level * 8;
+      this.loot.exp += 15 + e.level * 6;
+      this.log(`💥 ${e.name} 倒下了！`);
+      this.tweens.add({ targets: e.spr, alpha: 0, y: e.spr.y + 14, duration: this.bd(420), onComplete: () => e.spr.setVisible(false) });
+      e.label.setText('');
+    }
+    this.drawBars();
+  }
+  retarget(cmd) { // 目標已倒下/被抓走時，改打第一隻存活敵人
+    const t = cmd.target;
+    if (t && t.hp > 0 && !t.gone) return t;
+    return this.firstAlive();
+  }
   doAction(a, done) {
-    const E = this.enemy, P = this.p, PU = this.petU;
+    const P = this.p, PU = this.petU;
     const pause = ms => this.time.delayedCall(this.bd(ms), done);
     if (a.unit === 'enemy') {
+      const E = a.e;
       E.defending = false;
       if (E.status === 'sleep') {
         E.statusTurns--;
-        if (E.statusTurns <= 0) { E.status = null; this.log(`💤 ${SPECIES[E.species].name} 醒過來了！`); }
-        else this.log(`💤 ${SPECIES[E.species].name} 正在沉睡……`);
+        if (E.statusTurns <= 0) { E.status = null; this.log(`💤 ${E.name} 醒過來了！`); }
+        else this.log(`💤 ${E.name} 正在沉睡……`);
         this.drawBars(); return pause(650);
       }
       if (E.status === 'paralyze') {
         E.statusTurns--; if (E.statusTurns <= 0) E.status = null;
-        if (Math.random() < 0.5) { this.log(`⚡ ${SPECIES[E.species].name} 麻痺了，動彈不得！`); this.drawBars(); return pause(650); }
+        if (Math.random() < 0.5) { this.log(`⚡ ${E.name} 麻痺了，動彈不得！`); this.drawBars(); return pause(650); }
       }
       const targetPet = PU && PU.hp > 0 && Math.random() < 0.4;
-      const tSpr = targetPet ? this.petSpr : this.heroSpr;
-      const tName = targetPet ? SPECIES[PU.ref.species].name : S.name;
+      const T = targetPet ? PU : P;
+      const tSpr = T.spr;
       const eSkill = SPECIES[E.species].skill;
       const isSkill = a.cmd.type === 'skill';
       if (isSkill && eSkill.shell) {
-        // 琥珀甲蟲：硬殼衝撞——衝撞 + 披上硬殼
         E.shellTurns = 2;
-        this.strikeFx('charge', this.enemySpr, tSpr, () => {
-          const dmg = this.dealDamage(targetPet ? 'pet' : 'player', E.atk, eSkill.mul);
-          this.flashHit(tSpr);
+        this.strikeFx('charge', E.spr, tSpr, () => {
+          const dmg = this.dealDamage(T, E.atk, eSkill.mul);
+          this.flashHit(tSpr, null);
           this.dmgText(tSpr.x, tSpr.y - 130, '-' + dmg);
-          this.log(`${SPECIES[E.species].name} 使出「硬殼衝撞」，${tName} 受到 ${dmg} 點傷害，甲蟲披上了硬殼！`);
-          this.fxShield(this.enemySpr);
+          this.log(`${E.name} 使出「硬殼衝撞」，${T.name} 受到 ${dmg} 點傷害，甲蟲披上了硬殼！`);
+          this.fxShield(E.spr);
           this.drawBars(); pause(620);
         });
         return;
       }
       const mul = isSkill ? Math.max(1.3, eSkill.mul) : 1.0;
       const eKind = !isSkill ? 'bite' : (E.species === 'sprout' ? 'seeds' : E.species === 'rock' ? 'rock' : E.species === 'bird' ? 'wind' : 'charge');
-      this.strikeFx(eKind, this.enemySpr, tSpr, () => {
-        const dmg = this.dealDamage(targetPet ? 'pet' : 'player', E.atk, mul);
-        this.flashHit(tSpr);
+      this.strikeFx(eKind, E.spr, tSpr, () => {
+        const dmg = this.dealDamage(T, E.atk, mul);
+        this.flashHit(tSpr, null);
         this.dmgText(tSpr.x, tSpr.y - 130, '-' + dmg);
-        this.log(`${SPECIES[E.species].name} ${isSkill ? '使出「' + eSkill.name + '」' : '攻擊'}，${tName} 受到 ${dmg} 點傷害！`);
+        this.log(`${E.name} ${isSkill ? '使出「' + eSkill.name + '」' : '攻擊'}，${T.name} 受到 ${dmg} 點傷害！`);
         this.drawBars(); pause(620);
       });
       return;
     }
     if (a.unit === 'pet') {
       PU.defending = false;
-      if (a.cmd.type === 'defend') { PU.defending = true; this.fxShield(this.petSpr); this.log(`${SPECIES[PU.ref.species].name} 擺出防禦姿態。`); return pause(450); }
+      if (a.cmd.type === 'defend') { PU.defending = true; this.fxShield(this.petSpr); this.log(`${PU.name} 擺出防禦姿態。`); return pause(450); }
+      const T = this.retarget(a.cmd);
+      if (!T) return pause(200);
       const sk = SPECIES[PU.ref.species].skill;
       const mul = a.cmd.type === 'skill' ? sk.mul : 1.0;
       if (a.cmd.type === 'skill' && sk.shell) PU.shellTurns = 2;
       const pKind = a.cmd.type !== 'skill' ? 'slash' : (PU.ref.species === 'sprout' ? 'seeds' : PU.ref.species === 'rock' ? 'rock' : PU.ref.species === 'bird' ? 'wind' : 'charge');
-      this.strikeFx(pKind, this.petSpr, this.enemySpr, () => {
-        const dmg = this.dealDamage('enemy', PU.atk, mul);
-        this.flashHit(this.enemySpr);
-        this.dmgText(this.enemySpr.x, this.enemySpr.y - 160, '-' + dmg);
-        this.log(`${SPECIES[PU.ref.species].name} ${a.cmd.type === 'skill' ? '使出「' + sk.name + '」' + (sk.shell ? '，同時披上硬殼' : '') : '攻擊'}，造成 ${dmg} 點傷害！`);
+      this.strikeFx(pKind, this.petSpr, T.spr, () => {
+        const dmg = this.dealDamage(T, PU.atk, mul);
+        this.flashHit(T.spr, T.species);
+        this.dmgText(T.spr.x, T.spr.y - 160, '-' + dmg);
+        this.log(`${PU.name} ${a.cmd.type === 'skill' ? '使出「' + sk.name + '」' + (sk.shell ? '，同時披上硬殼' : '') : '攻擊'} ${T.name}，造成 ${dmg} 點傷害！`);
         if (a.cmd.type === 'skill' && sk.shell) this.fxShield(this.petSpr);
-        this.drawBars(); pause(620);
+        this.onEnemyHurt(T); pause(620);
       });
       return;
     }
@@ -1530,81 +1599,83 @@ class BattleScene extends Phaser.Scene {
         this.log(`🧪 使用補血藥水，回復 ${heal} 點 HP！`);
         this.drawBars(); saveGame(); return pause(620);
       }
-      case 'capture': return this.doCapture(done);
+      case 'capture': return this.doCapture(a.cmd.target, done);
       case 'attack': case 'skill': {
+        const T = this.retarget(a.cmd);
+        if (!T) return pause(200);
         const job = JOBS[S.job];
         if (a.cmd.type === 'skill') P.mp -= job.skillCost;
         if (a.cmd.type === 'attack') {
-          this.strikeFx('slash', this.heroSpr, this.enemySpr, () => {
-            const dmg = this.dealDamage('enemy', P.atk, 1.0);
-            this.flashHit(this.enemySpr); this.dmgText(this.enemySpr.x, this.enemySpr.y - 160, '-' + dmg);
-            this.log(`${S.name} 攻擊，造成 ${dmg} 點傷害！`);
-            this.drawBars(); pause(680);
+          this.strikeFx('slash', this.heroSpr, T.spr, () => {
+            const dmg = this.dealDamage(T, P.atk, 1.0);
+            this.flashHit(T.spr, T.species); this.dmgText(T.spr.x, T.spr.y - 160, '-' + dmg);
+            this.log(`${S.name} 攻擊 ${T.name}，造成 ${dmg} 點傷害！`);
+            this.onEnemyHurt(T); pause(680);
           });
         } else if (S.job === 'sword') {
-          this.strikeFx('heavy', this.heroSpr, this.enemySpr, () => {
-            const dmg = this.dealDamage('enemy', P.atk, 1.6);
-            this.flashHit(this.enemySpr); this.dmgText(this.enemySpr.x, this.enemySpr.y - 160, '-' + dmg);
-            this.log(`⚔️ 「重斬」！造成 ${dmg} 點傷害！`);
-            this.drawBars(); pause(680);
+          this.strikeFx('heavy', this.heroSpr, T.spr, () => {
+            const dmg = this.dealDamage(T, P.atk, 1.6);
+            this.flashHit(T.spr, T.species); this.dmgText(T.spr.x, T.spr.y - 160, '-' + dmg);
+            this.log(`⚔️ 「重斬」命中 ${T.name}，造成 ${dmg} 點傷害！`);
+            this.onEnemyHurt(T); pause(680);
           });
         } else if (S.job === 'bow') {
           let total = 0;
-          this.strikeFx('arrows', this.heroSpr, this.enemySpr, (i) => {
-            const d = this.dealDamage('enemy', P.atk, 0.8);
+          this.strikeFx('arrows', this.heroSpr, T.spr, (i) => {
+            const d = this.dealDamage(T, P.atk, 0.8);
             total += d;
-            this.dmgText(this.enemySpr.x, this.enemySpr.y - 160 - i * 10, '-' + d);
+            this.dmgText(T.spr.x, T.spr.y - 160 - i * 10, '-' + d);
             if (i === 1) {
               let extra = '';
-              if (E.hp > 0 && !E.status && Math.random() < 0.20) { E.status = 'paralyze'; E.statusTurns = 2; extra = ' 敵人被麻痺了！'; this.fxBurst(this.enemySpr.x, this.enemySpr.y - 60, 0xfff176, 8, 170); }
-              this.log(`🏹 「連珠箭」兩連擊，共 ${total} 點傷害！${extra}`);
-              this.drawBars(); pause(680);
+              if (T.hp > 0 && !T.status && Math.random() < 0.20) { T.status = 'paralyze'; T.statusTurns = 2; extra = ` ${T.name} 被麻痺了！`; this.fxBurst(T.spr.x, T.spr.y - 60, 0xfff176, 8, 170); }
+              this.log(`🏹 「連珠箭」兩連擊 ${T.name}，共 ${total} 點傷害！${extra}`);
+              this.onEnemyHurt(T); pause(680);
             }
           });
         } else {
-          this.strikeFx('powder', this.heroSpr, this.enemySpr, () => {
-            const dmg = this.dealDamage('enemy', P.atk, 0.5);
-            this.flashHit(this.enemySpr); this.dmgText(this.enemySpr.x, this.enemySpr.y - 160, '-' + dmg);
+          this.strikeFx('powder', this.heroSpr, T.spr, () => {
+            const dmg = this.dealDamage(T, P.atk, 0.5);
+            this.flashHit(T.spr, T.species); this.dmgText(T.spr.x, T.spr.y - 160, '-' + dmg);
             let extra = '';
-            if (E.hp > 0 && !E.status && Math.random() < 0.60) { E.status = 'sleep'; E.statusTurns = 2; extra = ' 敵人沉沉睡去……現在超好抓！'; this.fxZzz(this.enemySpr); }
-            this.log(`🔮 「催眠粉」造成 ${dmg} 點傷害！${extra}`);
-            this.drawBars(); pause(680);
+            if (T.hp > 0 && !T.status && Math.random() < 0.60) { T.status = 'sleep'; T.statusTurns = 2; extra = ` ${T.name} 沉沉睡去……現在超好抓！`; this.fxZzz(T.spr); }
+            this.log(`🔮 「催眠粉」命中 ${T.name}，造成 ${dmg} 點傷害！${extra}`);
+            this.onEnemyHurt(T); pause(680);
           });
         }
         return;
       }
     }
   }
-  doCapture(done) {
-    const E = this.enemy;
+  doCapture(target, done) {
+    const E = (target && target.hp > 0 && !target.gone) ? target : this.firstAlive();
+    if (!E) return done();
     if (S.orbs <= 0) { this.log('沒有契約珠了！'); return done(); }
     S.orbs--; saveGame();
     AU.play('throw');
-    const rate = this.captureNow();
+    const rate = this.captureNow(E);
     const success = Math.random() < rate;
     const lights = success ? 3 : randi(0, 2);
-    this.log(`🔮 丟出契約珠！（成功率 ${Math.round(rate * 100)}%）`);
+    this.log(`🔮 對 ${E.name} 丟出契約珠！（成功率 ${Math.round(rate * 100)}%）`);
 
-    const orb = this.add.container(this.heroSpr.x + 50, this.heroSpr.y - 70).setDepth(30).setScale(0.55);
+    const orb = this.add.container(this.heroSpr.x - 50, this.heroSpr.y - 70).setDepth(30).setScale(0.55);
     const segs = [];
     for (let i = 0; i < 3; i++) { const s = this.add.image(0, 0, 'orb-seg' + i).setAlpha(0.13); segs.push(s); orb.add(s); }
     orb.add(this.add.image(0, 0, 'orb-base'));
-    const ex = this.enemyBase.x, ey = this.enemyBase.y;
-    const groundY = ey + 120;
+    const ex = E.base.x, ey = E.base.y;
+    const groundY = ey + 100;
 
     this.tweens.add({ targets: orb, x: ex, duration: this.bd(380), ease: 'Quad.easeOut' });
     this.tweens.add({ targets: orb, y: ey - 60, duration: this.bd(190), yoyo: true, ease: 'Sine.easeOut',
       onComplete: () => {
-        // 吸入
-        this.tweens.add({ targets: this.enemySpr, x: ex, y: ey - 60, scaleX: this.enemyBase.sx * 0.04, scaleY: this.enemyBase.sy * 0.04, alpha: 0.4,
+        this.tweens.add({ targets: E.spr, x: ex, y: ey - 60, scaleX: E.base.sx * 0.04, scaleY: E.base.sy * 0.04, alpha: 0.4,
           duration: this.bd(240), onComplete: () => {
-            this.enemySpr.setVisible(false);
+            E.spr.setVisible(false);
             this.tweens.add({ targets: orb, y: groundY, duration: this.bd(200), ease: 'Bounce.easeOut',
-              onComplete: () => this.shakeStep(orb, segs, 0, lights, success, done) });
+              onComplete: () => this.shakeStep(orb, segs, 0, lights, success, E, done) });
           }});
       }});
   }
-  shakeStep(orb, segs, step, lights, success, done) {
+  shakeStep(orb, segs, step, lights, success, E, done) {
     if (step >= 3) return;
     AU.play('shake');
     this.tweens.add({ targets: orb, rotation: 0.32, duration: this.bd(120), yoyo: true, repeat: 1, ease: 'Sine.easeInOut',
@@ -1615,24 +1686,23 @@ class BattleScene extends Phaser.Scene {
           this.dmgText(orb.x, orb.y - 60, '✦', '#ffd75e');
           this.log(`🔮 契約珠的符文亮起了 ${step + 1} 格……`);
           this.time.delayedCall(this.bd(430), () => {
-            if (step + 1 >= 3 && success) this.captureSuccess(orb, done);
-            else this.shakeStep(orb, segs, step + 1, lights, success, done);
+            if (step + 1 >= 3 && success) this.captureSuccess(orb, E, done);
+            else this.shakeStep(orb, segs, step + 1, lights, success, E, done);
           });
         } else {
-          // 掙脫
           AU.play('captureFail');
-          this.enemySpr.setVisible(true);
-          this.enemySpr.setPosition(this.enemyBase.x, this.enemyBase.y);
-          this.enemySpr.setScale(this.enemyBase.sx, this.enemyBase.sy);
-          this.enemySpr.setAlpha(1);
+          E.spr.setVisible(true);
+          E.spr.setPosition(E.base.x, E.base.y);
+          E.spr.setScale(E.base.sx, E.base.sy);
+          E.spr.setAlpha(1);
           orb.destroy();
-          this.log(`💥 ${SPECIES[this.enemy.species].name} 掙脫了契約珠！`);
+          this.log(`💥 ${E.name} 掙脫了契約珠！`);
           this.drawBars();
           this.time.delayedCall(this.bd(600), done);
         }
       }});
   }
-  captureSuccess(orb, done) {
+  captureSuccess(orb, E, done) {
     AU.play('captureOk');
     for (let i = 0; i < 10; i++) {
       const star = this.add.image(orb.x, orb.y, 'star').setDepth(35).setScale(rand(0.6, 1.3));
@@ -1640,29 +1710,34 @@ class BattleScene extends Phaser.Scene {
       this.tweens.add({ targets: star, x: orb.x + Math.cos(ang) * 95, y: orb.y + Math.sin(ang) * 80,
         alpha: 0, rotation: 2.5, duration: this.bd(620), onComplete: () => star.destroy() });
     }
-    this.log(`🎉 抓到了！${SPECIES[this.enemy.species].name} 成為夥伴（未鑑定），已送進收藏盒！`);
-    const key = this.enemy.species;
+    this.log(`🎉 抓到了！${E.name} 成為夥伴（未鑑定），已送進收藏盒！`);
+    const key = E.species;
     const pet = {
-      uid: 'p' + Date.now() + randi(100, 999), species: key, level: this.enemy.level, exp: 0,
+      uid: 'p' + Date.now() + randi(100, 999), species: key, level: E.level, exp: 0,
       growth: rollGrowth(key), appraised: false, grade: null,
       personality: SPECIES[key].personalities[randi(0, SPECIES[key].personalities.length - 1)],
       loyalty: 60, currentHp: null
     };
     const st = petStats(pet);
-    pet.currentHp = Math.max(1, Math.round(st.maxHp * (this.enemy.hp / this.enemy.maxHp)));
+    pet.currentHp = Math.max(1, Math.round(st.maxHp * (E.hp / E.maxHp)));
     S.pets.push(pet);
     S.stats.captures++;
     if (!S.activeUid) { S.activeUid = pet.uid; toast('第一隻夥伴加入，自動設為出戰寵！'); }
     S.exp += 5;
+    E.gone = true; E.label.setText('');
     this.syncHp(); saveGame();
     checkQuest();
-    this.over = true;
     orb.destroy();
-    this.time.delayedCall(this.bd(1200), () => {
-      this.setCmds([{ label: '🌿 返回草原', fn: () => this.finishTo('Field') }]);
-      $('battle-info').textContent = '捕捉成功！回城找鑑定師揭曉牠的成長值吧。';
-    });
-    done && done();
+    if (this.aliveEnemies().length === 0) {
+      this.over = true;
+      this.time.delayedCall(this.bd(1200), () => {
+        this.setCmds([{ label: '🌿 返回草原', fn: () => this.finishTo('Field') }]);
+        $('battle-info').textContent = '捕捉成功！回城找鑑定師揭曉牠的成長值吧。';
+      });
+    } else {
+      this.drawBars();
+      this.time.delayedCall(this.bd(700), done);
+    }
   }
   syncHp() {
     S.hp = Math.max(0, this.p.hp); S.mp = Math.max(0, this.p.mp);
@@ -1687,24 +1762,21 @@ class BattleScene extends Phaser.Scene {
   }
   endRoundCheck() {
     if (this.over) return;
-    if (this.enemy.hp <= 0) {
+    if (this.aliveEnemies().length === 0) {
       this.over = true; this.syncHp();
-      this.enemySpr.setVisible(false);
-      const gold = randi(20, 40) + this.enemy.level * 8;
-      const exp = 15 + this.enemy.level * 6;
-      S.gold += gold;
+      S.gold += this.loot.gold;
       S.stats.wins++;
-      const lvMsgs = this.gainExp(exp);
+      const lvMsgs = this.loot.exp > 0 ? this.gainExp(this.loot.exp) : [];
       this.syncHp(); saveGame();
       checkQuest();
-      this.log(`🏆 戰鬥勝利！獲得 ${gold} 金幣、經驗 ${exp}。${lvMsgs.join(' ')}`);
+      this.log(`🏆 戰鬥勝利！獲得 ${this.loot.gold} 金幣、經驗 ${this.loot.exp}。${lvMsgs.join(' ')}`);
       $('battle-info').textContent = '';
       this.setCmds([{ label: '🌿 返回草原', fn: () => this.finishTo('Field') }]);
       return;
     }
     if (this.petU && this.petU.hp <= 0 && this.petSpr) {
       this.petSpr.setVisible(false);
-      this.log(`💫 ${SPECIES[this.petU.ref.species].name} 倒下了……`);
+      this.log(`💫 ${this.petU.name} 倒下了……`);
       this.petU.ref.currentHp = 0; saveGame();
       this.petU = null; this.petLabel.setVisible(false); this.drawBars();
     }
