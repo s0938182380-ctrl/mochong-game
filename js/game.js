@@ -155,7 +155,9 @@ function petStats(p) {
     maxHp: 24 + g.vit * 3 + (lv - 1) * 5,
     atk: 6 + Math.round(g.pow * 1.3) + (lv - 1) * 2,
     def: 3 + Math.round(g.def * 0.9) + (lv - 1),
-    spd: 5 + g.agi + Math.floor((lv - 1) / 2)
+    spd: 5 + g.agi + Math.floor((lv - 1) / 2),
+    spirit: 4 + Math.round(g.mag * 1.2) + (lv - 1),
+    recover: 3 + Math.round(g.vit * 0.8) + Math.floor((lv - 1) / 2)
   };
 }
 function getPet(uid) { return S.pets.find(p => p.uid === uid) || null; }
@@ -455,6 +457,7 @@ function petCardHtml(p, opts) {
   if (!opts.noActions) {
     if (!isActive) acts += `<button data-act="active" data-uid="${p.uid}">設為出戰</button>`;
     else acts += `<span style="align-self:center;color:#2e7d5b;font-weight:700">★ 出戰中</span>`;
+    acts += `<button class="alt" data-act="status" data-uid="${p.uid}">狀態</button>`;
     acts += `<button class="alt" data-act="card" data-uid="${p.uid}">身分卡</button>`;
   }
   return `<div class="pet-item"><img class="pet-thumb" src="assets/${sp.tex}.png" alt=""><b>${sp.name}</b> ${isActive ? '⭐' : ''}${body}<div class="acts">${acts}</div></div>`;
@@ -475,8 +478,61 @@ function openBox() {
         if (p.currentHp === null || p.currentHp === undefined) p.currentHp = st.maxHp;
         saveGame(); toast(`${SPECIES[p.species].name} 成為出戰夥伴！`); openBox();
       } else if (btn.dataset.act === 'card') showIdCard(p);
+      else if (btn.dataset.act === 'status') openPetStatus(p.uid);
     });
   });
+}
+// ---------------- 寵物狀態窗（v3-4：參考密度＋翻頁切寵） ----------------
+function openPetStatus(uid) {
+  const idx = S.pets.findIndex(p => p.uid === uid);
+  if (idx < 0) return;
+  const p = S.pets[idx];
+  const sp = SPECIES[p.species];
+  const st = petStats(p);
+  const curHp = p.currentHp === null || p.currentHp === undefined ? st.maxHp : Math.round(p.currentHp);
+  const isActive = S.activeUid === p.uid;
+  const bar = (v, max, color) => `<span class="bar" style="width:110px"><span style="display:block;height:100%;width:${Math.max(0, Math.min(100, v / max * 100))}%;background:${color};border-radius:99px"></span></span>`;
+  const g = p.growth;
+  const growRow = p.appraised ? `
+    <table class="stat-table">
+      <tr><td>體質 ${g.vit}</td><td>${bar(g.vit, 12, '#e57373')}</td><td>力量 ${g.pow}</td><td>${bar(g.pow, 12, '#ef6c00')}</td></tr>
+      <tr><td>魔力 ${g.mag}</td><td>${bar(g.mag, 12, '#7e57c2')}</td><td>敏捷 ${g.agi}</td><td>${bar(g.agi, 12, '#26a69a')}</td></tr>
+      <tr><td>防禦 ${g.def}</td><td>${bar(g.def, 12, '#5c6bc0')}</td><td></td><td></td></tr>
+    </table>` : '<p>🔒 五維成長：<b>未鑑定</b>（找鑑定師揭曉）</p>';
+  const derived = p.appraised ? `攻擊 ${st.atk}｜防禦 ${st.def}｜敏捷 ${st.spd}｜精神 ${st.spirit}｜回復 ${st.recover}` : '攻擊 ？？｜防禦 ？？｜敏捷 ？？｜精神 ？？｜回復 ？？';
+  openPanel(`🐾 ${sp.name}・狀態`, `
+    <div class="dex-card">
+      <img src="assets/${sp.tex}.png" alt="${sp.name}">
+      <div>${p.appraised ? `評級 <span class="grade grade-${p.grade}">${p.grade}</span>　` : '未鑑定　'}${sp.element}・${sp.role}<br>
+      Lv.${p.level}（經驗 ${p.exp}/${p.level * 40}）　${isActive ? '⭐ 出戰中' : '收藏盒'}<br>
+      ✨ 技能：${sp.skill.name}（威力 ×${sp.skill.mul}）</div>
+    </div>
+    <p>❤️ HP ${curHp}/${st.maxHp}　${bar(curHp, st.maxHp, 'linear-gradient(90deg,#66bb6a,#43a047)')}</p>
+    <p>⚔️ ${derived}</p>
+    ${growRow}
+    <p>💗 忠誠 ${p.loyalty}/100　${bar(p.loyalty, 100, '#ec407a')}</p>
+    ${p.appraised ? `<p style="color:#8a6d3b">性格：${p.personality}</p>` : ''}
+    <div class="row">
+      <button class="btn sub" id="ps-prev">◀ 上一隻</button>
+      <span style="align-self:center;color:#8a6d3b">${idx + 1} / ${S.pets.length}</span>
+      <button class="btn sub" id="ps-next">下一隻 ▶</button>
+    </div>
+    <div class="row">
+      ${isActive ? '' : '<button class="btn" id="ps-active">設為出戰</button>'}
+      <button class="btn sub" id="ps-card">🪪 身分卡</button>
+      <button class="btn sub" id="ps-box">📦 回收藏盒</button>
+    </div>`);
+  const n = S.pets.length;
+  $('ps-prev').addEventListener('click', () => openPetStatus(S.pets[(idx - 1 + n) % n].uid));
+  $('ps-next').addEventListener('click', () => openPetStatus(S.pets[(idx + 1) % n].uid));
+  const ab = $('ps-active');
+  if (ab) ab.addEventListener('click', () => {
+    S.activeUid = p.uid;
+    if (p.currentHp === null || p.currentHp === undefined) p.currentHp = st.maxHp;
+    saveGame(); toast(`${sp.name} 成為出戰夥伴！`); openPetStatus(p.uid);
+  });
+  $('ps-card').addEventListener('click', () => showIdCard(p));
+  $('ps-box').addEventListener('click', openBox);
 }
 $('btn-box').addEventListener('click', openBox);
 
@@ -855,6 +911,8 @@ class BootScene extends Phaser.Scene {
       zg.lineStyle(3, 0x7a5a34, 0.75); zg.strokeCircle(240, 240, 150);
       zg.fillStyle(0x8a6a3d, 0.95);
       for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; zg.fillCircle(240 + Math.cos(a) * 188, 240 + Math.sin(a) * 188, 9); }
+      zg.fillStyle(0xd4a017, 1); zg.fillCircle(240, 52, 15);
+      zg.lineStyle(3, 0xd4a017, 1); zg.strokeCircle(240, 52, 19);
       zg.lineStyle(4, 0x7a5a34, 0.8);
       for (let k = 0; k < 2; k++) {
         zg.beginPath();
@@ -973,9 +1031,9 @@ class WorldScene extends Phaser.Scene {
 
     // 主城廣場：契約紋陣（巨型法陣地磚，緩慢旋轉）
     if (this.scene.key === 'Town') {
-      const pr = this.add.image(896, 735, 'tex-plaza-ring').setDepth(1).setAlpha(0.55);
+      const pr = this.add.image(896, 735, 'tex-plaza-ring').setDepth(1).setAlpha(0.68);
       pr.setDisplaySize(660, 660);
-      this.tweens.add({ targets: pr, rotation: Math.PI * 2, duration: 180000, repeat: -1 });
+      this.tweens.add({ targets: pr, rotation: Math.PI * 2, duration: 120000, repeat: -1 });
     }
 
     // NPC（專屬圖 + 待機呼吸/浮動）與告示牌 → 可互動清單
