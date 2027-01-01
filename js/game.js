@@ -1627,12 +1627,13 @@ class BattleScene extends Phaser.Scene {
     // ----- 敵方編隊（左上斜陣，1–3 隻） -----
     // v9.6 平衡：還沒有出戰寵時（開局單人）只出 1 隻，避免新手被圍毆
     const roll = Math.random();
-    const count = !this.petU ? 1 : (roll < 0.55 ? 1 : roll < 0.85 ? 2 : 3);
+    let count = !this.petU ? 1 : (roll < 0.55 ? 1 : roll < 0.85 ? 2 : 3);
+    if (S.level === 1 && count > 2) count = 2; // v9.6.1：玩家 Lv.1 時最多 2 隻
     const SLOTS = [{ x: 225, y: 200 }, { x: 355, y: 268 }, { x: 485, y: 336 }];
     this.enemies = [];
     for (let i = 0; i < count; i++) {
       const speciesKey = pickSpecies(this.pool);
-      const eLv = Math.max(1, S.level + randi(-1, S.level <= 2 ? 1 : 2)); // v9.6：低等級時野怪最多高 1 級
+      const eLv = S.level === 1 ? 1 : Math.max(1, S.level + randi(-1, S.level <= 2 ? 1 : 2)); // v9.6.1：玩家 Lv.1 時野怪一律 Lv.1
       const eStats = petStats({ growth: WILD_GROWTH[speciesKey], level: eLv });
       const spr = this.add.image(SLOTS[i].x, SLOTS[i].y, SPECIES[speciesKey].tex);
       fitDisplay(spr, 235, 235); spr.setDepth(5);
@@ -2324,7 +2325,7 @@ class BattleScene extends Phaser.Scene {
       loyalty: 60, currentHp: null
     };
     const st = petStats(pet);
-    pet.currentHp = Math.max(1, Math.round(st.maxHp * (E.hp / E.maxHp)));
+    pet.currentHp = st.maxHp; // v9.6.1：新夥伴入隊回滿血，不帶傷接下一場
     S.pets.push(pet);
     S.stats.captures++;
     if (!S.dex.includes(key)) S.dex.push(key);
