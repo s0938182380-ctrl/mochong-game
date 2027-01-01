@@ -13,9 +13,9 @@ const JOBS = {
   sword: { name: '劍衛', icon: '⚔️', hp: 64, mp: 14, atk: 15, def: 11, spd: 9,
            skill: '重斬', skillCost: 5, skillDesc: '造成 160% 傷害' },
   bow:   { name: '弓手', icon: '🏹', hp: 52, mp: 18, atk: 13, def: 8,  spd: 14,
-           skill: '連珠箭', skillCost: 6, skillDesc: '攻擊兩次，各 80%，20% 機率麻痺' },
+           skill: '連珠箭', skillCost: 6, skillDesc: '攻擊兩次，各 90%，20% 機率麻痺' },
   mage:  { name: '術師', icon: '🔮', hp: 46, mp: 32, atk: 16, def: 7,  spd: 10,
-           skill: '催眠粉', skillCost: 7, skillDesc: '50% 傷害，60% 機率使敵人沉睡' }
+           skill: '催眠粉', skillCost: 7, skillDesc: '80% 傷害，60% 機率使敵人沉睡' }
 };
 
 // 職業 × 性別 共 6 名角色；外觀用各自的角色表，數值/技能依職業
@@ -1625,13 +1625,14 @@ class BattleScene extends Phaser.Scene {
     }
 
     // ----- 敵方編隊（左上斜陣，1–3 隻） -----
+    // v9.6 平衡：還沒有出戰寵時（開局單人）只出 1 隻，避免新手被圍毆
     const roll = Math.random();
-    const count = roll < 0.55 ? 1 : roll < 0.85 ? 2 : 3;
+    const count = !this.petU ? 1 : (roll < 0.55 ? 1 : roll < 0.85 ? 2 : 3);
     const SLOTS = [{ x: 225, y: 200 }, { x: 355, y: 268 }, { x: 485, y: 336 }];
     this.enemies = [];
     for (let i = 0; i < count; i++) {
       const speciesKey = pickSpecies(this.pool);
-      const eLv = Math.max(1, S.level + randi(-1, 2));
+      const eLv = Math.max(1, S.level + randi(-1, S.level <= 2 ? 1 : 2)); // v9.6：低等級時野怪最多高 1 級
       const eStats = petStats({ growth: WILD_GROWTH[speciesKey], level: eLv });
       const spr = this.add.image(SLOTS[i].x, SLOTS[i].y, SPECIES[speciesKey].tex);
       fitDisplay(spr, 235, 235); spr.setDepth(5);
@@ -2226,7 +2227,7 @@ class BattleScene extends Phaser.Scene {
         } else if (S.job === 'bow') {
           let total = 0;
           this.strikeFx('arrows', this.heroSpr, T.spr, (i) => {
-            const d = this.dealDamage(T, P.atk, 0.8);
+            const d = this.dealDamage(T, P.atk, 0.9); // v9.6：連珠箭每段 80%→90%
             total += d;
             this.dmgText(T.spr.x, T.spr.y - 160 - i * 10, '-' + d);
             if (i === 1) {
@@ -2238,7 +2239,7 @@ class BattleScene extends Phaser.Scene {
           });
         } else {
           this.strikeFx('powder', this.heroSpr, T.spr, () => {
-            const dmg = this.dealDamage(T, P.atk, 0.5);
+            const dmg = this.dealDamage(T, P.atk, 0.8); // v9.6：催眠粉傷害 50%→80%
             this.flashHit(T.spr, T.species); this.dmgText(T.spr.x, T.spr.y - 160, '-' + dmg);
             let extra = '';
             if (T.hp > 0 && !T.status && Math.random() < 0.60) { T.status = 'sleep'; T.statusTurns = 2; extra = ` ${T.name} 沉沉睡去……現在超好抓！`; this.fxZzz(T.spr); }
